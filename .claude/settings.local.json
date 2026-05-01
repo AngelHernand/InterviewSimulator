@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -E \"\\\\.\\(cs\\)$\")",
+      "Bash(curl -s http://localhost:11434/api/tags)",
+      "Bash(docker compose:*)",
+      "Bash(chmod +x:*)",
+      "Bash(grep:*)",
+      "Bash(dotnet --version)",
+      "Bash(command -v dotnet)",
+      "Read(//usr/share/**)",
+      "Read(//usr/bin/**)",
+      "Bash(python3:*)",
+      "Bash(docker exec is_sqlserver:*)",
+      "Bash(docker exec:*)",
+      "Bash(docker volume:*)",
+      "Bash(docker run:*)"
+    ]
+  }
+}

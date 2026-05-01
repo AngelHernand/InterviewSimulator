@@ -1,0 +1,28 @@
+# =====================================================
+# Overrides de desarrollo local (se aplica automáticamente
+# junto con docker-compose.yml en `docker compose up`).
+#
+# Usar para:
+#   - Montar código fuente en caliente
+#   - Activar modos Development/Debug extra
+#   - Exponer puertos adicionales sólo en dev
+# =====================================================
+
+services:
+
+  interview-api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      Logging__LogLevel__Default: "Debug"
+    # Descomenta para persistir logs del backend al host
+    # volumes:
+    #   - ./Interview_TT/Interview_Base/logs:/app/logs
+
+  api-gateway:
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      Logging__LogLevel__Yarp: "Debug"
+
+  frontend:
+    environment:
+      VITE_API_BASE_URL: "http://localhost:${GATEWAY_PORT:-5000}"

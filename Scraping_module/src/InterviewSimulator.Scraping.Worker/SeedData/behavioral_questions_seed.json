@@ -1,0 +1,1112 @@
+{
+  "metadata": {
+    "description": "Banco de preguntas conductuales para InterviewSimulator — orientado a estudiantes y egresados de Ingeniería en Sistemas Computacionales",
+    "totalQuestions": 50,
+    "evaluationMethod": "STAR (Situación, Tarea, Acción, Resultado)",
+    "targetAudience": "Candidatos a puestos de desarrollo de software (Junior/Mid/Senior)",
+    "language": "es",
+    "version": "1.0"
+  },
+  "questions": [
+    {
+      "id": 1,
+      "questionText": "Cuéntame sobre una ocasión en la que tuviste que trabajar con un compañero de equipo difícil. ¿Cómo lo manejaste?",
+      "category": "Resolución de conflictos",
+      "competency": "Manejo de relaciones interpersonales",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe una situación específica y real, no genérica ni hipotética",
+        "Explica qué hizo personalmente para resolver la situación, no solo qué hizo el equipo",
+        "Demuestra empatía y comprensión hacia la perspectiva del compañero",
+        "Menciona un resultado concreto y medible de sus acciones",
+        "Reflexiona sobre lo que aprendió de la experiencia"
+      ],
+      "redFlags": [
+        "Solo culpa al otro sin reconocer su parte en el conflicto",
+        "Respuesta vaga como 'siempre trato de llevarme bien con todos'",
+        "No menciona ninguna acción concreta que haya tomado",
+        "Dice que nunca ha tenido problemas con compañeros (falta de autocrítica)"
+      ],
+      "exampleGoodAnswer": "En un proyecto de la universidad, un compañero no entregaba sus partes del código a tiempo y no respondía los mensajes del grupo. En vez de quejarme con el profesor, decidí hablar con él directamente. Descubrí que estaba lidiando con problemas familiares y no sabía cómo pedir ayuda. Propuse redistribuir temporalmente sus tareas más pesadas entre el resto del equipo, y le asigné partes más pequeñas que pudiera manejar. Al final entregamos el proyecto a tiempo con calificación de 9, y él me agradeció por no haberlo expuesto. Aprendí que antes de juzgar a alguien, es mejor preguntar qué está pasando."
+    },
+    {
+      "id": 2,
+      "questionText": "Describe una situación en la que tuviste un desacuerdo técnico con un compañero sobre cómo implementar algo. ¿Cómo lo resolvieron?",
+      "category": "Resolución de conflictos",
+      "competency": "Negociación técnica",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Presenta ambas perspectivas técnicas de forma objetiva, sin despreciar la del otro",
+        "Describe un proceso de evaluación basado en datos o criterios técnicos, no en opiniones",
+        "Muestra disposición a cambiar de opinión si la evidencia lo justifica",
+        "El resultado incluye una decisión clara y las razones detrás de ella",
+        "Mantiene la relación profesional independientemente del resultado"
+      ],
+      "redFlags": [
+        "Insiste en que su solución era la correcta sin considerar alternativas",
+        "Resuelve el conflicto apelando a autoridad ('le pregunté al profesor y me dio la razón')",
+        "No menciona criterios técnicos para la decisión",
+        "Muestra desprecio por la idea del compañero"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de base de datos, mi compañero quería usar MongoDB y yo PostgreSQL. En vez de discutir basados en preferencias, propuse que hiciéramos una tabla comparativa con los requisitos del proyecto: teníamos relaciones complejas entre entidades, necesitábamos transacciones ACID y el profesor pedía normalización. Con esos criterios, PostgreSQL cubría mejor los requisitos. Mi compañero estuvo de acuerdo cuando vio la comparación objetiva. Al final, le enseñé SQL y él me enseñó sobre modelado de documentos. Aprendí que los desacuerdos técnicos se resuelven con datos, no con opiniones."
+    },
+    {
+      "id": 3,
+      "questionText": "Háblame de una vez en la que recibiste críticas sobre tu trabajo. ¿Cómo reaccionaste?",
+      "category": "Resolución de conflictos",
+      "competency": "Receptividad al feedback",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe la crítica específica que recibió, sin minimizarla",
+        "Muestra una reacción madura: escucha, procesa, no se pone a la defensiva",
+        "Explica las acciones concretas que tomó para mejorar basándose en el feedback",
+        "Menciona un resultado positivo derivado de haber aceptado la crítica",
+        "Reconoce el valor del feedback como herramienta de crecimiento"
+      ],
+      "redFlags": [
+        "Se justifica excesivamente o niega la validez de la crítica",
+        "Dice que la crítica fue injusta sin explicar por qué",
+        "No menciona ningún cambio de comportamiento después del feedback",
+        "Muestra resentimiento hacia quien dio la retroalimentación"
+      ],
+      "exampleGoodAnswer": "En mi primer code review en las prácticas profesionales, mi supervisor me señaló que mi código no seguía las convenciones del equipo: nombres de variables en español, funciones de 80+ líneas sin separar responsabilidades, y cero comentarios. Al principio me sentí mal, pero entendí que era constructivo. Esa semana estudié las guías de estilo del equipo, refactoricé todo mi código, y empecé a hacer auto-reviews antes de subir mis PRs. Un mes después, mi supervisor usó uno de mis PRs como ejemplo de buen código para los nuevos practicantes."
+    },
+    {
+      "id": 4,
+      "questionText": "¿Puedes describir una situación en la que tuviste que mediar entre dos compañeros que no estaban de acuerdo?",
+      "category": "Resolución de conflictos",
+      "competency": "Mediación y diplomacia",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Describe el conflicto de forma neutral sin tomar partido explícito",
+        "Explica cómo escuchó activamente ambas partes antes de proponer algo",
+        "Propone una solución que incorpora elementos de ambas perspectivas",
+        "El resultado resuelve el conflicto y preserva la relación entre los involucrados",
+        "Demuestra habilidades de liderazgo informal"
+      ],
+      "redFlags": [
+        "Tomó partido inmediatamente por uno de los dos",
+        "Escaló el problema a un superior sin intentar resolverlo primero",
+        "La resolución ignora completamente la postura de una de las partes",
+        "No describe acciones propias, solo narra lo que pasó"
+      ],
+      "exampleGoodAnswer": "En un proyecto final, dos compañeros discutían fuertemente: uno quería usar React y el otro Angular para el frontend. La discusión se estaba volviendo personal. Les pedí a ambos que escribieran en 10 minutos los 3 principales argumentos técnicos de su elección, sin mencionar preferencias personales. Después comparamos: React tenía más recursos para aprender rápido, pero Angular tenía estructura más clara para nuestro proyecto. Propuse usar React pero adoptando la estructura modular que el otro valoraba de Angular. Ambos aceptaron y terminamos el proyecto exitosamente. Aprendí que separar los argumentos técnicos de los emocionales resuelve discusiones."
+    },
+    {
+      "id": 5,
+      "questionText": "Cuéntame sobre un proyecto en equipo donde contribuiste significativamente al éxito del grupo.",
+      "category": "Trabajo en equipo",
+      "competency": "Colaboración efectiva",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Define claramente su rol y contribución individual dentro del equipo",
+        "Reconoce las contribuciones de los demás miembros, no solo las propias",
+        "Describe cómo se coordinó con el equipo: comunicación, herramientas, metodología",
+        "El resultado demuestra un impacto tangible de su participación",
+        "Muestra disposición para ayudar más allá de sus responsabilidades asignadas"
+      ],
+      "redFlags": [
+        "Se atribuye todo el mérito sin mencionar al equipo",
+        "No puede explicar qué hicieron los demás miembros",
+        "Describe contribuciones vagas como 'ayudé en lo que se necesitaba'",
+        "El proyecto falló y no reflexiona sobre qué pudo hacer diferente"
+      ],
+      "exampleGoodAnswer": "En el proyecto de ingeniería de software, me ofrecí para diseñar la arquitectura de la API REST porque era mi fortaleza. Además, creé un documento de Notion con los endpoints, modelos y convenciones de código para que todos trabajáramos de forma consistente. Cuando un compañero tuvo problemas con Entity Framework, dediqué una tarde a hacer pair programming con él hasta que entendió las relaciones. Al final, el profesor destacó la consistencia de nuestro código. Mi contribución fue la estructura técnica, pero el éxito fue del equipo porque cada uno dominó su parte."
+    },
+    {
+      "id": 6,
+      "questionText": "Describe una situación en la que tuviste que aprender algo completamente nuevo en poco tiempo para completar un proyecto.",
+      "category": "Aprendizaje continuo",
+      "competency": "Capacidad de aprendizaje rápido",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Especifica qué tuvo que aprender y por qué era necesario",
+        "Describe su estrategia de aprendizaje: recursos usados, método, organización del tiempo",
+        "Muestra proactividad en buscar la información, no esperar a que se la dieran",
+        "Demuestra que logró aplicar el conocimiento nuevo de forma efectiva",
+        "Reflexiona sobre cómo esta experiencia cambió su forma de aprender"
+      ],
+      "redFlags": [
+        "Dice que 'simplemente lo googué' sin describir un proceso estructurado",
+        "No menciona dificultades ni cómo las superó",
+        "El aprendizaje fue superficial y no lo aplicó realmente",
+        "Culpa al equipo o al profesor por no haberle enseñado antes"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de redes, el profesor pidió implementar un chat con WebSockets y yo nunca había usado esa tecnología. Tenía dos semanas. Mi plan fue: los primeros 3 días leí la documentación oficial y vi un curso corto en YouTube. Los días 4-7 hice un prototipo básico de chat siguiendo un tutorial. Los días 8-14 lo adapté a nuestro proyecto, agregando salas y mensajes privados. El recurso que más me ayudó fue la documentación de Microsoft SignalR porque tenía ejemplos en C#. Entregamos a tiempo y ahora WebSockets es una de mis tecnologías más fuertes."
+    },
+    {
+      "id": 7,
+      "questionText": "¿Alguna vez tuviste que enseñarle algo técnico a alguien que no entendía? ¿Cómo lo hiciste?",
+      "category": "Comunicación",
+      "competency": "Comunicación técnica y enseñanza",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Identifica el nivel de conocimiento previo de la otra persona antes de explicar",
+        "Adapta la explicación usando analogías, ejemplos prácticos o visualizaciones",
+        "Muestra paciencia y disposición para repetir o cambiar de enfoque si no funciona",
+        "Verifica que la otra persona realmente entendió, no solo asiente",
+        "El resultado muestra que la persona logró aplicar el conocimiento"
+      ],
+      "redFlags": [
+        "Usa jerga técnica excesiva sin adaptarse al nivel del oyente",
+        "Muestra frustración o impaciencia con la persona que está aprendiendo",
+        "Solo le dio un link o documentación sin explicación personal",
+        "No verificó si realmente entendió"
+      ],
+      "exampleGoodAnswer": "Mi compañera de equipo no entendía cómo funcionaban los JOINs en SQL. En vez de repetir la definición del libro, usé una analogía: le dije que pensara en dos listas de Excel — una de alumnos y otra de materias — y que un JOIN era como combinarlas por el número de matrícula que ambas compartían. Después le dibujé diagramas de Venn para INNER, LEFT y RIGHT JOIN. Hicimos juntos 5 queries de práctica con datos inventados. Al final de la sesión, ella pudo escribir una query con 3 JOINs para el proyecto. Una semana después me contó que le explicó JOINs a otro compañero usando las mismas analogías."
+    },
+    {
+      "id": 8,
+      "questionText": "Háblame de una vez en la que un proyecto no salió como esperabas. ¿Qué pasó y qué aprendiste?",
+      "category": "Manejo del fracaso",
+      "competency": "Resiliencia y aprendizaje del error",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Admite honestamente qué salió mal sin buscar excusas externas",
+        "Identifica las causas raíz del problema, no solo los síntomas",
+        "Describe acciones correctivas que tomó durante o después del fracaso",
+        "Extrae lecciones concretas y aplicables para el futuro",
+        "Demuestra que cambió su comportamiento basándose en lo aprendido"
+      ],
+      "redFlags": [
+        "Culpa completamente a factores externos (equipo, profesor, requisitos)",
+        "Minimiza el fracaso diciendo que 'no fue tan grave'",
+        "No identifica ninguna lección aprendida",
+        "Describe el mismo error ocurriendo múltiples veces sin corrección"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de tercer semestre, decidimos usar una tecnología nueva que nadie dominaba porque sonaba impresionante. A mitad del semestre nos dimos cuenta de que no podíamos resolver problemas básicos y nos estábamos atrasando. Tuve que proponer al equipo que migráramos a una tecnología que sí conocíamos, lo cual significó rehacer dos semanas de trabajo. Entregamos, pero con una calificación de 7 en vez del 10 que esperábamos. La lección fue clara: elegir tecnología debe basarse en los requisitos y las habilidades del equipo, no en lo que suena más cool. Desde entonces, en cada proyecto hago una evaluación técnica antes de elegir el stack."
+    },
+    {
+      "id": 9,
+      "questionText": "Describe una situación en la que tuviste que manejar múltiples tareas o proyectos al mismo tiempo. ¿Cómo te organizaste?",
+      "category": "Gestión del tiempo",
+      "competency": "Organización y priorización",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe la carga de trabajo específica: cuántas tareas, qué plazos, qué complejidad",
+        "Explica su sistema de organización: herramientas, métodos, criterios de priorización",
+        "Muestra capacidad de identificar qué es urgente vs. qué es importante",
+        "Demuestra que completó las tareas de forma satisfactoria o que pidió ayuda a tiempo",
+        "Reflexiona sobre qué haría diferente con la experiencia actual"
+      ],
+      "redFlags": [
+        "Dice que 'simplemente trabajó más horas' sin estrategia de organización",
+        "No prioriza: intenta hacer todo al mismo tiempo",
+        "No menciona ninguna herramienta o método concreto",
+        "El resultado es que falló en todo por no saber priorizar"
+      ],
+      "exampleGoodAnswer": "En sexto semestre tenía 3 proyectos finales con entregas en la misma semana, además de mi servicio social. Hice una lista de todas las entregas con sus fechas y las dividí en tareas pequeñas. Usé Notion para trackear el progreso y asigné bloques de tiempo específicos a cada proyecto. Identifiqué que el proyecto de redes era el más pesado, así que lo empecé primero. Para los otros dos, coordiné con mis equipos para repartirnos mejor las tareas. Entregué los tres a tiempo: dos con 9 y uno con 10. Aprendí que la clave no es trabajar más horas, sino planificar desde el inicio."
+    },
+    {
+      "id": 10,
+      "questionText": "¿Puedes contarme sobre una vez en la que tomaste la iniciativa para mejorar algo que no era tu responsabilidad?",
+      "category": "Iniciativa y proactividad",
+      "competency": "Proactividad y sentido de pertenencia",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Identifica un problema o área de mejora que nadie le pidió que atendiera",
+        "Explica por qué decidió actuar en vez de ignorarlo o delegarlo",
+        "Describe las acciones específicas que tomó por iniciativa propia",
+        "El resultado muestra un impacto positivo en el equipo o proyecto",
+        "No invade responsabilidades ajenas ni pasa por encima de otros"
+      ],
+      "redFlags": [
+        "La 'iniciativa' fue algo que le pidieron hacer y lo presenta como propio",
+        "Actuó sin consultar a nadie y causó problemas",
+        "No puede explicar el impacto de su acción",
+        "La historia suena inventada o exagerada"
+      ],
+      "exampleGoodAnswer": "En mis prácticas profesionales noté que el equipo no tenía documentación del API. Cada vez que alguien nuevo entraba, tardaba días en entender los endpoints. Sin que nadie me lo pidiera, durante mis tiempos muertos empecé a documentar los endpoints en Swagger y creé un README con instrucciones de setup del proyecto. Cuando llegó el siguiente practicante, pudo levantar el proyecto en 2 horas en vez de los 2 días que me tomó a mí. Mi supervisor adoptó la práctica y ahora todos documentan sus endpoints antes del merge."
+    },
+    {
+      "id": 11,
+      "questionText": "Cuéntame sobre una decisión difícil que tuviste que tomar en un proyecto. ¿Cómo llegaste a esa decisión?",
+      "category": "Toma de decisiones",
+      "competency": "Pensamiento analítico y criterio",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Define claramente por qué la decisión era difícil: qué estaba en juego",
+        "Describe las opciones que evaluó y los criterios que usó para decidir",
+        "Muestra que consultó con otros o buscó información antes de decidir",
+        "Asume la responsabilidad de la decisión, sea cual sea el resultado",
+        "Explica cómo comunicó la decisión al equipo"
+      ],
+      "redFlags": [
+        "Tomó la decisión impulsivamente sin evaluar opciones",
+        "Delegó la decisión a alguien más para evitar la responsabilidad",
+        "No puede articular los criterios que usó",
+        "La 'decisión difícil' no era realmente difícil"
+      ],
+      "exampleGoodAnswer": "A mitad de nuestro proyecto de ingeniería de software, descubrimos que la librería de autenticación que estábamos usando tenía una vulnerabilidad conocida. Teníamos dos opciones: parchearla manualmente (más rápido pero riesgoso) o migrar a otra librería (más seguro pero costaba una semana). Investigué la vulnerabilidad, consulté con el equipo y con un amigo que trabaja en seguridad. Decidí migrar porque la vulnerabilidad permitía SQL injection, y aunque perdimos una semana, la decisión era la correcta técnicamente. Le expliqué al equipo que la seguridad no es negociable. Entregamos con un día de retraso pero con el código seguro."
+    },
+    {
+      "id": 12,
+      "questionText": "Describe una situación donde tuviste que trabajar bajo mucha presión con un deadline muy ajustado. ¿Cómo lo manejaste?",
+      "category": "Manejo de presión y deadlines",
+      "competency": "Desempeño bajo presión",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe la presión real: qué deadline, qué consecuencias si no se cumplía",
+        "Explica cómo mantuvo la calma y se organizó bajo presión",
+        "Muestra priorización: qué hizo primero y qué dejó para después",
+        "El resultado demuestra que cumplió o que manejó las expectativas de forma madura",
+        "Reflecciona sobre cómo manejaría la situación de forma diferente ahora"
+      ],
+      "redFlags": [
+        "Glorifica el crunch o las noches sin dormir como algo positivo",
+        "No muestra ninguna estrategia, solo 'trabajé más duro'",
+        "Culpa a otros por el deadline ajustado",
+        "La presión fue auto-infligida por procrastinación y no lo reconoce"
+      ],
+      "exampleGoodAnswer": "En mi trabajo de prácticas, un viernes a las 4 PM nos dijeron que el demo para el cliente se adelantó al lunes. Nos faltaban 3 funcionalidades. En vez de entrar en pánico, hice una lista de las 3 features y evalué cuáles eran visibles en el demo y cuáles podíamos simular. Prioricé las dos que el cliente iba a usar directamente, y la tercera la dejé con datos hardcodeados para la demo. Trabajé sábado medio día, no el fin de semana completo. El lunes el demo salió bien y nadie notó que la tercera feature no estaba conectada al backend. Aprendí que bajo presión, lo importante es identificar qué realmente importa."
+    },
+    {
+      "id": 13,
+      "questionText": "¿Puedes darme un ejemplo de una vez que identificaste un problema antes de que se convirtiera en algo grave?",
+      "category": "Iniciativa y proactividad",
+      "competency": "Anticipación de problemas",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe cómo identificó el problema potencial: observación, análisis, intuición técnica",
+        "Explica por qué decidió actuar proactivamente en vez de esperar",
+        "Detalla las acciones preventivas que tomó",
+        "El resultado muestra que su intervención evitó un problema mayor",
+        "Comunicó el riesgo al equipo de forma efectiva"
+      ],
+      "redFlags": [
+        "El problema era obvio y cualquiera lo habría notado",
+        "Identificó el problema pero no hizo nada al respecto",
+        "Se atribuye la prevención de una catástrofe de forma exagerada",
+        "No puede explicar cómo lo detectó"
+      ],
+      "exampleGoodAnswer": "En un proyecto de equipo, noté que estábamos todos trabajando en la misma rama de Git sin hacer branches. Con 4 personas committeando directamente a main, era cuestión de tiempo que alguien sobrescribiera el trabajo de otro. Antes de que pasara, propuse al equipo adoptar Git Flow: cada quien en su branch, con pull requests para merge. Algunos no sabían usar branches, así que hice una sesión de 30 minutos explicándolo. Dos semanas después, cuando dos compañeros modificaron el mismo archivo, el merge conflict se resolvió fácil gracias a los branches separados. Sin esa prevención, habríamos perdido código."
+    },
+    {
+      "id": 14,
+      "questionText": "Háblame de una vez en la que tuviste que adaptarte a un cambio inesperado en un proyecto.",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Flexibilidad y adaptación",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe el cambio inesperado y su impacto en el proyecto",
+        "Muestra una actitud positiva o al menos constructiva ante el cambio",
+        "Explica cómo re-planificó o ajustó su trabajo para acomodar el cambio",
+        "El resultado muestra que se adaptó exitosamente",
+        "No se queda en la queja sino que pasa rápidamente a la acción"
+      ],
+      "redFlags": [
+        "Se queja extensamente del cambio sin hablar de cómo se adaptó",
+        "Muestra resistencia total al cambio sin intentar adaptarse",
+        "No re-planifica, simplemente ignora el cambio",
+        "Dice que nunca le ha pasado algo así"
+      ],
+      "exampleGoodAnswer": "A mitad de mi proyecto de bases de datos, el profesor cambió los requisitos: en vez de una aplicación de escritorio, ahora quería una aplicación web. Teníamos 3 semanas para la entrega. En vez de quejarme, evalué qué podíamos reutilizar: toda la lógica de negocio y la base de datos seguían siendo válidas, solo necesitábamos cambiar la capa de presentación. Propuse usar Blazor porque ya teníamos todo en C# y no necesitábamos aprender un framework de JavaScript nuevo. Trabajamos dos semanas intensas, pero entregamos a tiempo. El profesor quedó impresionado con nuestra capacidad de adaptación y nos dio puntos extra."
+    },
+    {
+      "id": 15,
+      "questionText": "¿Has tenido alguna experiencia liderando un equipo, aunque sea pequeño? Cuéntame cómo fue.",
+      "category": "Liderazgo",
+      "competency": "Liderazgo y dirección de equipos",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe su estilo de liderazgo: directivo, colaborativo, delegativo",
+        "Explica cómo distribuyó tareas considerando las fortalezas de cada miembro",
+        "Muestra que facilitó el trabajo del equipo, no solo dio órdenes",
+        "Manejo de situaciones difíciles: miembros que no cumplen, conflictos, retrasos",
+        "El resultado refleja el trabajo del equipo, no solo del líder"
+      ],
+      "redFlags": [
+        "Liderazgo autoritario: 'yo decidía todo y los demás ejecutaban'",
+        "No distribuyó tareas, hizo todo él mismo porque 'nadie más podía'",
+        "No menciona cómo manejó cuando alguien no cumplía",
+        "Confunde liderar con mandar"
+      ],
+      "exampleGoodAnswer": "En el proyecto final de ingeniería de software, me eligieron como líder del equipo de 5 personas. Lo primero que hice fue reunirme con cada uno para conocer sus fortalezas: uno era bueno en frontend, otro en bases de datos, otro en documentación. Asigné tareas basándome en eso, no arbitrariamente. Establecimos daily standups de 10 minutos por WhatsApp donde cada quien reportaba avance y bloqueos. Cuando un compañero se atrasó con el módulo de autenticación, no lo regañé — me senté con él a hacer pair programming y resolvimos juntos. Entregamos con 9.5 y el profesor destacó nuestra organización. Aprendí que liderar es servir al equipo, no controlarlo."
+    },
+    {
+      "id": 16,
+      "questionText": "Cuéntame sobre una vez en la que tuviste que comunicar malas noticias a tu equipo o a un superior.",
+      "category": "Comunicación",
+      "competency": "Comunicación asertiva de problemas",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Explica qué eran las malas noticias y por qué era difícil comunicarlas",
+        "Describe cómo preparó la comunicación: momento, lugar, forma",
+        "Presenta la noticia junto con una propuesta de solución, no solo el problema",
+        "Muestra honestidad y transparencia, sin ocultar información",
+        "El resultado muestra que la comunicación fue efectiva y se resolvió la situación"
+      ],
+      "redFlags": [
+        "Ocultó el problema esperando que se resolviera solo",
+        "Comunicó las malas noticias culpando a otros",
+        "No propuso ninguna solución junto con el problema",
+        "Esperó demasiado tiempo para comunicar"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, me di cuenta de que un módulo que yo desarrollé tenía un bug que podía causar duplicados en la base de datos de producción. En vez de intentar arreglarlo en silencio, fui con mi supervisor al día siguiente y le expliqué: 'Encontré un bug en mi módulo de registros, puede causar duplicados. Ya identifiqué la causa y tengo un fix listo que necesita tu review antes de subirlo. También preparé un script para limpiar los duplicados que ya se generaron'. Mi supervisor agradeció la transparencia y me dijo que lo peor hubiera sido enterarse por un reporte de error del cliente. El fix se aplicó ese mismo día."
+    },
+    {
+      "id": 17,
+      "questionText": "Describe una vez en la que tuviste que explicar un concepto técnico complejo a alguien no técnico.",
+      "category": "Comunicación",
+      "competency": "Traducción técnica para audiencias no técnicas",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Identifica quién era la audiencia y su nivel de conocimiento técnico",
+        "Usa analogías cotidianas o metáforas para simplificar el concepto",
+        "Evita jerga técnica innecesaria sin perder la precisión del mensaje",
+        "Verifica la comprensión del receptor durante y después de la explicación",
+        "La otra persona logró tomar una decisión o entender lo necesario"
+      ],
+      "redFlags": [
+        "Usa la misma jerga técnica que con un desarrollador",
+        "Se frustra o muestra condescendencia hacia la persona no técnica",
+        "La explicación es correcta pero incomprensible para el receptor",
+        "No adapta el nivel de detalle a la necesidad real"
+      ],
+      "exampleGoodAnswer": "Mi mamá me preguntó por qué su página de internet era lenta. En vez de hablar de DNS, caché y CDN, le expliqué así: 'Imagina que cada vez que quieres ver una página, tu computadora tiene que llamar por teléfono a otra computadora que está en otro país para pedirle la información. Si la línea está ocupada o el otro país está lejos, tarda más. Lo que podemos hacer es guardar una copia de las páginas que visitas seguido en tu computadora, para que no tenga que llamar cada vez'. Entendió perfectamente y le limpié el caché del navegador. Usé la misma analogía en una presentación del proyecto para explicar caching al profesor de administración."
+    },
+    {
+      "id": 18,
+      "questionText": "Cuéntame sobre un logro del que estés particularmente orgulloso en tu carrera o estudios.",
+      "category": "Iniciativa y proactividad",
+      "competency": "Motivación y autoconocimiento",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe el logro de forma concreta con resultados medibles",
+        "Explica por qué es significativo para él/ella personalmente",
+        "Detalla el esfuerzo y las dificultades que tuvo que superar para lograrlo",
+        "Muestra humildad: reconoce la ayuda de otros si la hubo",
+        "Conecta el logro con sus metas profesionales"
+      ],
+      "redFlags": [
+        "El logro es trivial y no requirió esfuerzo significativo",
+        "No puede explicar por qué es importante para él/ella",
+        "Se centra solo en el resultado sin mencionar el proceso",
+        "Exagera el logro de forma evidente"
+      ],
+      "exampleGoodAnswer": "Publicar mi primera app en Google Play durante quinto semestre. Era una app de cifrado para mi grupo scout que implementaba 11 algoritmos de cifrado. Lo que me enorgullece no es la app en sí, sino que aprendí .NET MAUI desde cero, implementé el patrón Strategy para los algoritmos, configuré CI con GitHub Actions, y resolví un problema complejo de OCR con la cámara para reconocer símbolos cifrados. Tardé 3 meses de trabajo extra fuera de clases. Cuando la publiqué y vi que la descargaron 50 personas de mi grupo scout, sentí que por primera vez mi código tenía usuarios reales, no solo calificación."
+    },
+    {
+      "id": 19,
+      "questionText": "¿Alguna vez te encontraste en una situación donde no tenías suficiente información para completar una tarea? ¿Qué hiciste?",
+      "category": "Toma de decisiones",
+      "competency": "Manejo de la ambigüedad",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe la información faltante y por qué era crítica",
+        "Muestra iniciativa para buscar la información: preguntar, investigar, prototipar",
+        "Toma decisiones razonables con información incompleta cuando es necesario",
+        "Comunica las suposiciones que hizo y los riesgos asociados",
+        "El resultado valida sus suposiciones o explica cómo ajustó cuando obtuvo más información"
+      ],
+      "redFlags": [
+        "Se paralizó y no hizo nada hasta tener toda la información",
+        "Asumió cosas sin comunicar sus suposiciones a nadie",
+        "No intentó buscar la información que faltaba",
+        "Tomó decisiones importantes sin ningún análisis"
+      ],
+      "exampleGoodAnswer": "En mis prácticas me asignaron integrar una API externa, pero la documentación estaba incompleta: faltaban los códigos de error y los límites de rate. Primero intenté contactar al proveedor pero tardaban en responder. Mientras tanto, escribí un cliente que logueaba todas las respuestas de la API, incluyendo headers. Después de unos días de pruebas, documenté los códigos de error que fui descubriendo y los rate limits reales. Compartí mi documentación no-oficial con el equipo y resultó más útil que la oficial. Cuando el proveedor finalmente respondió, confirmó lo que ya habíamos descubierto."
+    },
+    {
+      "id": 20,
+      "questionText": "Háblame de una vez en la que cometiste un error significativo en tu código o en un proyecto. ¿Cómo lo resolviste?",
+      "category": "Manejo del fracaso",
+      "competency": "Responsabilidad y resolución de errores",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Admite el error directamente sin minimizarlo ni buscar excusas",
+        "Describe el impacto real del error: qué se rompió, a quién afectó",
+        "Explica el proceso de debugging y resolución paso a paso",
+        "Implementó medidas preventivas para que no vuelva a ocurrir",
+        "Comunicó el error de forma transparente al equipo"
+      ],
+      "redFlags": [
+        "Dice que nunca ha cometido errores significativos",
+        "Culpa a herramientas, documentación o compañeros",
+        "Resolvió el error pero no implementó prevención",
+        "No comunicó el error a nadie"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de prácticas, hice un DELETE en SQL Server sin WHERE en la tabla de configuraciones de producción. Se borraron 200 registros. Cuando me di cuenta, lo primero que hice fue avisar a mi supervisor inmediatamente, no intentar arreglarlo solo. Afortunadamente teníamos backups diarios y restauramos la tabla en 30 minutos. Después de eso, implementé tres cambios: empecé a usar transacciones con BEGIN TRAN para queries destructivos, creé un ambiente de staging para probar queries peligrosos, y propuse al equipo una política de 'cuatro ojos' para queries en producción. Nunca más me pasó algo similar."
+    },
+    {
+      "id": 21,
+      "questionText": "¿Cómo manejas el feedback negativo de un usuario o cliente sobre algo que construiste?",
+      "category": "Comunicación",
+      "competency": "Orientación al usuario y empatía",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Escucha la queja sin ponerse a la defensiva ni tomar el feedback como ataque personal",
+        "Busca entender la raíz del problema desde la perspectiva del usuario",
+        "Toma acciones concretas para resolver la queja o mejorar el producto",
+        "Hace seguimiento para verificar que la solución satisfizo al usuario",
+        "Usa el feedback para mejorar procesos futuros"
+      ],
+      "redFlags": [
+        "Desestima el feedback diciendo que 'el usuario no sabe usarlo'",
+        "Se pone a la defensiva y justifica cada decisión de diseño",
+        "No toma ninguna acción después de recibir el feedback",
+        "Toma el feedback como ataque personal y se desmotiva"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, un usuario interno reportó que el módulo de reportes que yo hice era 'confuso e inútil'. Mi primera reacción fue sentirme mal, pero en vez de defenderme le pedí que me mostrara exactamente qué le costaba trabajo. Resultó que los filtros no eran intuitivos y los datos se mostraban en un orden que no tenía sentido para su flujo de trabajo. Reorganicé la interfaz basándome en cómo él realmente usaba los reportes, no como yo imaginaba que los usaba. Una semana después me dijo que ahora le ahorraba 30 minutos diarios. Aprendí que el feedback del usuario, aunque duela, es el más valioso."
+    },
+    {
+      "id": 22,
+      "questionText": "Cuéntame sobre una vez en la que tuviste que defender tu opinión técnica ante alguien con más experiencia.",
+      "category": "Comunicación",
+      "competency": "Asertividad profesional",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Presenta su argumento con respeto pero con firmeza y datos que lo respalden",
+        "Muestra que escuchó la posición de la persona senior antes de responder",
+        "Basa su defensa en evidencia técnica, no en opinión personal",
+        "Acepta el resultado final, sea a su favor o no, de forma profesional",
+        "La interacción no dañó la relación profesional"
+      ],
+      "redFlags": [
+        "Cedió inmediatamente sin presentar su argumento por temor",
+        "Fue agresivo o irrespetuoso con la persona senior",
+        "No tenía argumentos técnicos sólidos, solo 'intuición'",
+        "Guardó rencor después de que no le dieron la razón"
+      ],
+      "exampleGoodAnswer": "Mi supervisor en las prácticas quería usar almacenamiento en archivos planos para guardar configuraciones del sistema. Yo creía que era mejor usar una tabla en la base de datos que ya teníamos. Preparé un comparativo: con archivos planos tendríamos problemas de concurrencia cuando múltiples instancias leyeran el archivo, no podríamos hacer queries de auditoría, y los deployments serían más complicados. Se lo presenté con respeto: 'Entiendo tu punto sobre la simplicidad, pero ¿podemos revisar estos escenarios?'. Mi supervisor reconoció los puntos de concurrencia y aceptó la base de datos. Me agradeció por haberlo cuestionado con datos en vez de solo aceptar."
+    },
+    {
+      "id": 23,
+      "questionText": "Describe una situación donde te asignaron una tarea que considerabas por debajo de tus habilidades. ¿Cómo la manejaste?",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Actitud profesional y humildad",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Acepta la tarea con profesionalismo sin mostrar desprecio",
+        "Busca la forma de agregar valor extra más allá de lo solicitado",
+        "Entiende que todas las tareas tienen un propósito dentro del proyecto",
+        "Completa la tarea con la misma calidad que una tarea 'importante'",
+        "No se queja con compañeros ni genera mal ambiente"
+      ],
+      "redFlags": [
+        "Se quejó abiertamente de que la tarea era 'muy fácil para él'",
+        "Hizo la tarea con desgano o baja calidad",
+        "Pidió que se la asignaran a alguien 'menos calificado'",
+        "Muestra arrogancia al describir la situación"
+      ],
+      "exampleGoodAnswer": "En mis prácticas me pidieron documentar endpoints que ya existían. No era la tarea más emocionante, pero la tomé como oportunidad: además de documentarlos en Swagger, agregué ejemplos de request/response para cada endpoint, identifiqué 3 endpoints que estaban deprecados y lo reporté, y creé un Postman collection para que el equipo pudiera probar la API fácilmente. Mi supervisor no esperaba tanto y la documentación se convirtió en el estándar del equipo. Aprendí que no hay tareas pequeñas, hay personas que hacen las tareas pequeñas de forma excepcional."
+    },
+    {
+      "id": 24,
+      "questionText": "¿Puedes contarme sobre un momento en el que tuviste que aprender de un fracaso de tu equipo, no solo tuyo?",
+      "category": "Manejo del fracaso",
+      "competency": "Aprendizaje colectivo del error",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Describe el fracaso del equipo sin señalar culpables individuales",
+        "Participa activamente en el análisis post-mortem o retrospectiva",
+        "Identifica causas sistémicas, no solo errores individuales",
+        "Propone mejoras de proceso que previenen la recurrencia",
+        "Muestra madurez al asumir su parte de responsabilidad dentro del equipo"
+      ],
+      "redFlags": [
+        "Señala a un miembro específico como el culpable del fracaso",
+        "Se desliga del fracaso diciendo que su parte sí funcionó",
+        "No participa en el análisis ni propone mejoras",
+        "No extrae ninguna lección del fracaso"
+      ],
+      "exampleGoodAnswer": "En un proyecto de séptimo semestre, nuestro equipo reprobó la primera entrega parcial. El profesor señaló que el código no compilaba, faltaba documentación, y la base de datos no tenía datos de prueba. En vez de buscar culpables, propuse una retrospectiva: descubrimos que nadie había probado la integración completa antes de entregar porque cada quien solo probaba su módulo. Implementamos tres cambios: un branch 'develop' donde integrábamos cada semana, un checklist de entrega, y un 'integration day' el jueves antes de cada entrega. Las siguientes tres entregas fueron con calificación de 9 o más."
+    },
+    {
+      "id": 25,
+      "questionText": "Háblame de una situación en la que tuviste que trabajar con alguien que tenía un estilo de trabajo muy diferente al tuyo.",
+      "category": "Trabajo en equipo",
+      "competency": "Tolerancia y adaptación a diferentes estilos",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe las diferencias de estilo de trabajo sin juzgar al otro como 'malo'",
+        "Muestra esfuerzo por entender y adaptarse al estilo del compañero",
+        "Encuentra un punto medio que funcione para ambos",
+        "El resultado muestra que la colaboración fue productiva a pesar de las diferencias",
+        "Reconoce que la diversidad de estilos puede ser una fortaleza"
+      ],
+      "redFlags": [
+        "Insiste en que su estilo de trabajo es el único correcto",
+        "No hace ningún esfuerzo por adaptarse",
+        "Describe al compañero de forma despectiva",
+        "La historia termina con que trabajaron por separado sin realmente colaborar"
+      ],
+      "exampleGoodAnswer": "En un proyecto de equipo, mi compañero era muy metódico: quería planificar todo antes de escribir una línea de código. Yo soy más de prototipar rápido y ajustar sobre la marcha. Al inicio chocamos porque él sentía que yo iba muy rápido sin pensar, y yo sentía que él planificaba demasiado. Propuse un compromiso: dedicábamos un día a planificar la arquitectura general como él quería, y después yo prototipaba rápido los módulos individuales. Resultó ser la mejor combinación: su planificación evitó que yo hiciera retrabajos, y mi velocidad de prototipado nos dio tiempo para iterar. Aprendí que los estilos diferentes se complementan."
+    },
+    {
+      "id": 26,
+      "questionText": "¿Cómo te mantienes actualizado con las nuevas tecnologías y tendencias en desarrollo de software?",
+      "category": "Aprendizaje continuo",
+      "competency": "Autodesarrollo profesional continuo",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Menciona fuentes específicas: blogs, newsletters, podcasts, comunidades",
+        "Describe una rutina o hábito de aprendizaje, no solo eventos aislados",
+        "Da ejemplos concretos de tecnologías que aprendió recientemente y cómo las aplicó",
+        "Muestra criterio para filtrar qué vale la pena aprender vs. qué es hype",
+        "Comparte lo que aprende con otros (blog, presentaciones, pair programming)"
+      ],
+      "redFlags": [
+        "Dice 'solo aprendo lo que necesito para la clase o el trabajo'",
+        "No puede nombrar ninguna tecnología nueva que haya explorado recientemente",
+        "Aprende de forma pasiva (solo ve videos) sin aplicar nada",
+        "Sigue todas las modas sin criterio"
+      ],
+      "exampleGoodAnswer": "Tengo una rutina semanal: los lunes leo el newsletter de Dev.to y los artículos trending de Hacker News. Los miércoles veo al menos un video técnico en YouTube durante mi comida. Y los fines de semana dedico 2-3 horas a un proyecto personal donde pruebo tecnologías nuevas. Por ejemplo, el mes pasado aprendí sobre Docker Compose porque lo necesitaba para un proyecto, y esta semana estoy explorando cómo funciona RAG con embeddings. No aprendo todo — filtro por lo que es relevante para mi carrera en backend .NET. También comparto lo que aprendo en mi grupo de estudio de la escuela."
+    },
+    {
+      "id": 27,
+      "questionText": "Cuéntame sobre una vez en la que tuviste que decir 'no' a una solicitud o petición en un contexto profesional o académico.",
+      "category": "Toma de decisiones",
+      "competency": "Establecimiento de límites profesionales",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Explica por qué era necesario decir no: limitaciones de tiempo, scope creep, viabilidad",
+        "Comunica el no de forma respetuosa y profesional, con razones claras",
+        "Ofrece alternativas o compromisos cuando es posible",
+        "Mantiene la relación profesional después de decir no",
+        "No cede ante presión si la razón para decir no es válida"
+      ],
+      "redFlags": [
+        "Nunca dice no y asume toda la carga (no sabe poner límites)",
+        "Dice no de forma brusca o sin explicación",
+        "Dice no por pereza, no por razones legítimas",
+        "No ofrece ninguna alternativa"
+      ],
+      "exampleGoodAnswer": "En el proyecto final, a una semana de la entrega, un compañero quiso agregar una funcionalidad nueva que no estaba en los requisitos: notificaciones push. Le dije: 'Entiendo que sería genial tenerlo, pero a una semana de la entrega es arriesgado. Si lo implementamos mal, puede romper funcionalidades que ya están estables. ¿Qué te parece si lo dejamos como mejora futura y lo documentamos en la sección de trabajo futuro? Así el profesor ve que lo pensamos pero que priorizamos la estabilidad'. Aceptó y el profesor efectivamente valoró que identificáramos mejoras futuras sin arriesgar la entrega."
+    },
+    {
+      "id": 28,
+      "questionText": "Describe una situación en la que tuviste que motivar a un compañero que estaba desmotivado o frustrado.",
+      "category": "Liderazgo",
+      "competency": "Inteligencia emocional y motivación",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Identifica las señales de desmotivación y las aborda de forma empática",
+        "Escucha activamente antes de ofrecer soluciones o consejos",
+        "Sus acciones son genuinas, no manipulativas",
+        "Adapta su enfoque al tipo de persona y situación",
+        "El resultado muestra una mejora real en la actitud o desempeño del compañero"
+      ],
+      "redFlags": [
+        "Ignora la desmotivación del compañero",
+        "Da consejos genéricos tipo 'échale ganas' sin entender el problema",
+        "Reporta la desmotivación al profesor/jefe en vez de intentar ayudar",
+        "Su 'motivación' es realmente presión disfrazada"
+      ],
+      "exampleGoodAnswer": "En un proyecto de equipo, noté que un compañero dejó de participar en las reuniones y sus commits se redujeron a casi cero. En vez de presionarlo o reportarlo, lo invité a tomar un café. Me contó que sentía que no entendía nada del proyecto y que su código solo causaba bugs. Le mostré el historial de git: sus primeros commits tenían errores, pero los últimos ya estaban mucho mejor. Le propuse que trabajáramos juntos en pair programming dos tardes por semana. En tres semanas pasó de sentirse inútil a implementar el módulo de reportes completo. A veces las personas no necesitan presión, necesitan que alguien les muestre que sí pueden."
+    },
+    {
+      "id": 29,
+      "questionText": "¿Alguna vez tuviste que abandonar una idea o enfoque en el que habías invertido mucho tiempo? ¿Cómo lo manejaste?",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Desapego profesional y pragmatismo",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Reconoce que la idea no funcionaba basándose en evidencia, no en emociones",
+        "Toma la decisión de abandonar antes de que sea demasiado tarde (no cae en sunk cost fallacy)",
+        "Salva lo que se pueda reutilizar del trabajo invertido",
+        "No muestra amargura por el tiempo 'perdido' sino que lo ve como aprendizaje",
+        "Comunica el cambio de dirección al equipo de forma constructiva"
+      ],
+      "redFlags": [
+        "Se aferró a la idea demasiado tiempo por orgullo",
+        "Abandonó sin intentar ajustar o pivotar primero",
+        "Culpa a otros por haber apoyado la idea originalmente",
+        "No aprendió nada de la experiencia"
+      ],
+      "exampleGoodAnswer": "Para mi proyecto de TT, inicialmente diseñé un módulo de scraping que extraía preguntas Q&A estructuradas de los sitios web. Después de dos semanas de trabajo, me di cuenta de que la mayoría de sitios no tienen esa estructura limpia — el contenido era artículos largos con preguntas mezcladas en el texto. En vez de forzar mi enfoque original, pivoté a un modelo RAG: en vez de extraer preguntas limpias, extraigo el contenido completo, lo chunkeo, y dejo que el LLM genere las preguntas basándose en el corpus. Reutilicé el 70% de mi código de scraping y el resultado fue mucho más robusto. Aprendí que enamorarse de una solución es peligroso."
+    },
+    {
+      "id": 30,
+      "questionText": "Cuéntame sobre una vez en la que propusiste una mejora en el proceso de trabajo de tu equipo.",
+      "category": "Iniciativa y proactividad",
+      "competency": "Mejora continua de procesos",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Identifica un problema real en el proceso, no un problema inventado",
+        "Propone una solución concreta y factible, no solo se queja",
+        "Implementa la mejora o lidera su implementación",
+        "Mide el impacto de la mejora: ahorro de tiempo, reducción de errores, etc.",
+        "Convence al equipo con argumentos, no impone la mejora"
+      ],
+      "redFlags": [
+        "La mejora es obvia y cualquiera la habría propuesto",
+        "Propuso la mejora pero no la implementó",
+        "No puede cuantificar el impacto",
+        "Impuso el cambio sin consenso del equipo"
+      ],
+      "exampleGoodAnswer": "En mi equipo de prácticas, los code reviews tardaban 3-4 días porque no había un proceso claro. Nadie sabía cuándo revisar ni qué buscar. Propuse tres cosas: un checklist de review con 10 puntos clave (naming, error handling, tests, etc.), una regla de que los PRs se revisaran dentro de 24 horas, y un bot de Slack que notificara cuando un PR llevaba más de un día sin review. Lo presenté en la reunión semanal con datos: 'En el último mes, los PRs tardaron en promedio 3.2 días. Con esto podríamos bajarlo a menos de 1 día'. El equipo aceptó y en un mes los reviews bajaron a 18 horas promedio."
+    },
+    {
+      "id": 31,
+      "questionText": "Describe una situación en la que tuviste que trabajar en un proyecto con requisitos ambiguos o incompletos.",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Tolerancia a la ambigüedad",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "No espera a tener todos los requisitos para empezar a trabajar",
+        "Hace preguntas inteligentes para clarificar lo más crítico",
+        "Toma decisiones razonables con la información disponible y documenta sus suposiciones",
+        "Construye de forma iterativa: empieza con lo seguro y ajusta cuando hay más claridad",
+        "Comunica proactivamente las decisiones tomadas y los riesgos asumidos"
+      ],
+      "redFlags": [
+        "Se paraliza hasta que alguien le dé requisitos perfectos",
+        "No hace preguntas y asume todo por su cuenta",
+        "Se queja de los requisitos incompletos sin proponer cómo avanzar",
+        "Construye una solución completa basada en suposiciones sin validar"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, me pidieron 'hacer un dashboard de métricas para el equipo'. No me dijeron qué métricas, qué datos, ni qué visualizaciones. En vez de esperar más detalles, hice tres cosas: primero, pregunté a tres personas del equipo qué información consultaban con más frecuencia. Segundo, revisé qué datos teníamos disponibles en la base de datos. Tercero, construí un prototipo con las 5 métricas más mencionadas y lo presenté al equipo como borrador. El feedback fue inmediato: 'esto sí pero esto no, y agrégale esto otro'. En dos iteraciones más tuve el dashboard final. Aprendí que un prototipo rápido vale más que semanas esperando requisitos perfectos."
+    },
+    {
+      "id": 32,
+      "questionText": "¿Has tenido que sacrificar calidad por velocidad o viceversa alguna vez? ¿Cómo tomaste esa decisión?",
+      "category": "Toma de decisiones",
+      "competency": "Balance calidad-velocidad (trade-offs)",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Entiende el contexto: cuándo es aceptable sacrificar calidad y cuándo no",
+        "Hace el trade-off de forma consciente y explícita, no por accidente",
+        "Comunica el trade-off al equipo/supervisor con los riesgos",
+        "Si sacrifica calidad, tiene un plan para remediar la deuda técnica después",
+        "Justifica la decisión con criterios de negocio, no solo técnicos"
+      ],
+      "redFlags": [
+        "Siempre sacrifica calidad sin plan de remediación",
+        "Siempre prioriza calidad perfecta sin considerar el contexto de negocio",
+        "No comunica el trade-off a nadie",
+        "No distingue entre deuda técnica intencional y negligencia"
+      ],
+      "exampleGoodAnswer": "Para un demo con un cliente importante, necesitábamos mostrar una feature de búsqueda en 3 días. Hacer una búsqueda con Elasticsearch tardaría una semana. Decidí implementar una búsqueda simple con LIKE en SQL Server que no escalaba pero funcionaba para los 100 registros del demo. Documenté en un issue de Azure DevOps: 'TODO: Migrar búsqueda a Elasticsearch antes de release a producción' con los criterios de aceptación. Se lo comuniqué a mi supervisor: 'Esto funciona para el demo, pero para producción necesitamos la solución real'. Después del demo exitoso, en el siguiente sprint implementamos Elasticsearch correctamente."
+    },
+    {
+      "id": 33,
+      "questionText": "Cuéntame sobre una vez en la que ayudaste a un compañero que estaba bloqueado con un problema técnico.",
+      "category": "Trabajo en equipo",
+      "competency": "Mentoría y apoyo técnico entre pares",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Se ofrece a ayudar voluntariamente, no espera a que le pidan",
+        "Enseña el proceso de resolución, no solo da la respuesta",
+        "Muestra paciencia y adapta su explicación al nivel del compañero",
+        "El compañero queda capacitado para resolver problemas similares solo",
+        "Balancea ayudar a otros con completar su propio trabajo"
+      ],
+      "redFlags": [
+        "Le resuelve el problema sin enseñarle nada",
+        "Muestra superioridad o condescendencia al ayudar",
+        "Ayuda pero se queja de perder su tiempo",
+        "No verifica que el compañero haya entendido"
+      ],
+      "exampleGoodAnswer": "Un compañero llevaba dos días intentando conectar su app de .NET con SQL Server y no podía. En vez de darle el connection string correcto, me senté con él y le pregunté: '¿Qué error te da exactamente?'. Era un problema de autenticación. Le enseñé a leer el error completo, a verificar que SQL Server estuviera corriendo, a probar la conexión desde SSMS primero, y después desde código. Tardamos una hora, pero al final él entendió el proceso completo de debugging de conexiones. Una semana después, otro compañero tuvo un error similar y él pudo ayudarlo solo."
+    },
+    {
+      "id": 34,
+      "questionText": "¿Has tenido que cumplir una tarea o proyecto donde los recursos eran muy limitados? ¿Cómo lo resolviste?",
+      "category": "Manejo de presión y deadlines",
+      "competency": "Ingenio con recursos limitados",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe los recursos limitados de forma específica: tiempo, dinero, equipo, herramientas",
+        "Muestra creatividad para resolver el problema con lo disponible",
+        "Prioriza funcionalidades basándose en el impacto vs. esfuerzo",
+        "Utiliza herramientas gratuitas o alternativas de forma inteligente",
+        "El resultado es funcional aunque no sea perfecto"
+      ],
+      "redFlags": [
+        "Se rinde porque no tiene los recursos 'ideales'",
+        "No intenta buscar alternativas creativas",
+        "Gasta presupuesto en herramientas premium sin justificación",
+        "No prioriza: intenta hacer todo con recursos limitados y no termina nada"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de TT, necesitaba una base de datos vectorial y un servicio de embeddings. No tenía presupuesto para servicios cloud premium. Usé Qdrant en Docker (gratis y open-source) para la base de datos vectorial, y el tier gratuito de OpenAI para los embeddings durante desarrollo. Para SQL Server, usé la imagen Docker gratuita en vez de licencia. Todo el pipeline corre en mi laptop con Docker Compose. El costo total fue $0 en infraestructura. Aprendí que con Docker y herramientas open-source puedes construir sistemas bastante robustos sin gastar."
+    },
+    {
+      "id": 35,
+      "questionText": "Describe un momento en el que tuviste que dar feedback constructivo a un compañero sobre su trabajo.",
+      "category": "Liderazgo",
+      "competency": "Feedback efectivo y constructivo",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Da el feedback en privado, no frente a otros",
+        "Se enfoca en el trabajo o comportamiento, no en la persona",
+        "Ofrece sugerencias concretas de mejora, no solo critica",
+        "Balancea lo positivo con lo que necesita mejorar",
+        "El compañero recibe bien el feedback y mejora"
+      ],
+      "redFlags": [
+        "Da el feedback frente a todo el equipo avergonzando al compañero",
+        "Solo critica sin ofrecer soluciones o ejemplos de mejora",
+        "Evita dar feedback por temor a conflictos",
+        "El feedback es vago: 'necesitas mejorar tu código'"
+      ],
+      "exampleGoodAnswer": "En un code review, noté que un compañero no manejaba excepciones en sus controllers — todas las respuestas eran 200 OK aunque hubiera error. En vez de solo rechazar su PR, le envié un mensaje privado: 'Hey, vi tu PR. La lógica de negocio está muy bien. Solo noté que los controllers no manejan errores — si algo falla en la BD, el usuario recibe un 200 vacío en vez de un 500 con mensaje de error. ¿Qué te parece si agregamos un middleware de exception handling? Puedo mostrarte un ejemplo que tengo en mi módulo'. Aceptó, implementó el middleware, y ahora lo usa en todos sus controllers."
+    },
+    {
+      "id": 36,
+      "questionText": "¿Alguna vez has tenido que aprender a usar una herramienta o tecnología que no te gustaba? ¿Cómo lo manejaste?",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Profesionalismo ante preferencias personales",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Muestra disposición a aprender aunque no sea su preferencia personal",
+        "Separa la opinión personal de la necesidad profesional",
+        "Describe un esfuerzo genuino de aprendizaje, no solo quejarse",
+        "Reconoce los méritos de la herramienta aunque prefiera otra",
+        "El resultado muestra que logró ser productivo con la herramienta"
+      ],
+      "redFlags": [
+        "Se negó rotundamente a usar la herramienta",
+        "La usó pero con actitud negativa constante que afectó al equipo",
+        "No hizo ningún esfuerzo real de aprendizaje",
+        "Saboteó el proyecto para demostrar que la herramienta era mala"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, el equipo usaba Azure DevOps para control de versiones y yo estaba acostumbrado a GitHub. Al principio me frustraba porque la interfaz era diferente y los PRs funcionaban distinto. En vez de quejarme, dediqué un fin de semana a explorar Azure DevOps: creé un repo de prueba, practiqué branches, PRs, y pipelines. Descubrí que tiene features que GitHub no tiene, como las work items integradas con los commits. Al mes ya me sentía cómodo y hasta le enseñé algunos trucos de Azure DevOps a un compañero nuevo. Aprendí que la incomodidad inicial con una herramienta nueva no significa que sea mala."
+    },
+    {
+      "id": 37,
+      "questionText": "Cuéntame sobre una vez en la que contribuiste a crear un buen ambiente de trabajo en tu equipo.",
+      "category": "Trabajo en equipo",
+      "competency": "Cultura de equipo positiva",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Describe acciones concretas, no solo 'ser buena onda'",
+        "Las acciones benefician a todo el equipo, no solo a él/ella",
+        "Muestra consistencia: no fue un acto aislado sino un patrón de comportamiento",
+        "El resultado se refleja en la dinámica del equipo",
+        "No busca reconocimiento explícito por sus acciones"
+      ],
+      "redFlags": [
+        "Sus 'contribuciones' son genéricas: 'siempre soy amable'",
+        "Confunde socializar con contribuir al ambiente de trabajo",
+        "No puede dar un ejemplo concreto",
+        "Sus acciones son para quedar bien, no genuinas"
+      ],
+      "exampleGoodAnswer": "En mi equipo de proyecto, noté que las reuniones eran tensas y nadie quería hablar de sus problemas. Implementé tres cosas: al inicio de cada reunión, cada quien compartía un 'win' de la semana, sin importar lo pequeño. Cuando alguien resolvía un bug difícil, lo celebrábamos en el grupo. Y cuando alguien cometía un error, yo era el primero en compartir un error mío similar para normalizar que todos nos equivocamos. En unas semanas, el equipo pasó de reuniones tensas a reuniones donde la gente pedía ayuda sin miedo. El profesor notó el cambio y nos dio puntos extra por la dinámica del equipo."
+    },
+    {
+      "id": 38,
+      "questionText": "¿Puedes describir una situación en la que tu persistencia hizo la diferencia para resolver un problema?",
+      "category": "Manejo del fracaso",
+      "competency": "Perseverancia y tenacidad",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe un problema que requirió esfuerzo sostenido, no solo un intento",
+        "Muestra diferentes enfoques que probó antes de encontrar la solución",
+        "No se rinde ante los primeros fracasos pero sabe cuándo pedir ayuda",
+        "El resultado justifica la persistencia: el problema realmente se resolvió",
+        "Balancea persistencia con pragmatismo — no es terquedad ciega"
+      ],
+      "redFlags": [
+        "La persistencia fue realmente terquedad: siguió el mismo enfoque fallido repetidamente",
+        "No pidió ayuda cuando debió haberlo hecho",
+        "El problema era trivial y no requería persistencia",
+        "Se rindió al final y alguien más lo resolvió"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de TT, un bug en el pipeline de scraping causaba que se guardaran preguntas duplicadas en la base de datos. Llevaba 3 días debuggeando. Primer intento: revisé la lógica de hashing — estaba correcta. Segundo intento: verifiqué la normalización del texto — también correcta. Tercer intento: puse logs detallados en cada paso y descubrí que el problema era de concurrencia: cuando dos scrapers encontraban la misma pregunta en diferentes fuentes, ambos verificaban que no existía (true), y ambos la insertaban. La solución fue agregar un unique constraint en la BD + try-catch específico. La persistencia fue clave, pero cada intento me dio información nueva."
+    },
+    {
+      "id": 39,
+      "questionText": "Háblame de una vez en la que tuviste que equilibrar la vida personal con responsabilidades académicas o profesionales.",
+      "category": "Gestión del tiempo",
+      "competency": "Balance vida-trabajo y autocuidado",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Reconoce la importancia del balance sin glorificar el burnout",
+        "Describe estrategias concretas de organización del tiempo",
+        "Establece límites saludables: sabe decir no y delegar",
+        "El resultado muestra que cumplió sus responsabilidades sin sacrificar su bienestar",
+        "No presenta el overwork como virtud"
+      ],
+      "redFlags": [
+        "Glorifica trabajar sin descanso como señal de compromiso",
+        "No tiene estrategias: simplemente 'se esfuerza más'",
+        "Sacrifica siempre lo personal sin cuestionarlo",
+        "No reconoce la importancia del descanso"
+      ],
+      "exampleGoodAnswer": "En séptimo semestre tenía servicio social, prácticas profesionales y 5 materias al mismo tiempo. Las primeras dos semanas intenté hacerlo todo y dormía 4 horas. Me di cuenta de que así no iba a durar el semestre. Establecí un horario fijo: lunes a viernes de 8-6 para escuela y prácticas, sábados 4 horas para servicio social, y domingos libres sin excepción. Aprendí a ser eficiente en mis horas de trabajo en vez de trabajar más horas. También hablé con mi jefe de prácticas y ajustamos mi horario. Pasé todas mis materias y no me enfermé. Aprendí que descansar no es flojera, es estrategia."
+    },
+    {
+      "id": 40,
+      "questionText": "Describe una situación en la que tuviste que trabajar con poca o ninguna supervisión directa.",
+      "category": "Iniciativa y proactividad",
+      "competency": "Autonomía y autogestión",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Demuestra capacidad de organizarse sin que alguien le diga qué hacer",
+        "Establece sus propias metas y plazos cuando no se los dan",
+        "Busca feedback proactivamente, no espera a que se lo den",
+        "Toma decisiones independientes pero sabe cuándo escalar",
+        "El resultado muestra que fue productivo sin supervisión constante"
+      ],
+      "redFlags": [
+        "Se paraliza sin supervisión y no produce nada",
+        "Toma todas las decisiones solo sin consultar nunca",
+        "No reporta avances ni pide feedback",
+        "Confunde autonomía con aislamiento"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, mi supervisor viajó dos semanas y me dejó a cargo de terminar un módulo. No tenía a quién preguntar decisiones del día a día. Lo primero que hice fue crear un plan con las tareas pendientes, estimaciones y dudas que podrían surgir. Le mandé el plan por correo para que lo validara antes de irse. Durante las dos semanas, avancé según el plan y documenté cada decisión que tomé y por qué. Cuando tenía dudas bloqueantes, las resolvía investigando y le dejaba un mensaje explicando qué decidí y por qué, para que validara cuando pudiera. Cuando regresó, revisó todo y solo cambió una cosa menor. Me dijo que confiaba en dejarme más responsabilidades."
+    },
+    {
+      "id": 41,
+      "questionText": "¿Puedes contarme sobre una ocasión en la que recibiste reconocimiento por tu trabajo? ¿Qué hiciste para merecerlo?",
+      "category": "Trabajo en equipo",
+      "competency": "Ética de trabajo y mérito",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "El reconocimiento fue por mérito genuino, no por suerte o política",
+        "Describe el esfuerzo detrás del logro, no solo el resultado",
+        "Comparte el crédito con quienes contribuyeron",
+        "Muestra gratitud sin falsa modestia",
+        "El logro tuvo un impacto medible en el equipo o proyecto"
+      ],
+      "redFlags": [
+        "Se atribuye méritos que fueron del equipo",
+        "El reconocimiento fue por algo trivial",
+        "No puede explicar qué hizo específicamente para merecerlo",
+        "Muestra excesiva arrogancia al hablar del reconocimiento"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, al final de los 6 meses, mi supervisor me nominó para el reconocimiento de 'mejor practicante del semestre'. Lo que hice fue simplemente hacer bien mi trabajo: entregaba antes de los deadlines, documentaba todo, ayudaba a otros practicantes cuando podía, y proponía mejoras en vez de solo ejecutar. Lo que más me enorgulleció fue que en la ceremonia, mi supervisor mencionó que uno de mis módulos redujo el tiempo de generación de reportes de 45 minutos a 3 minutos. Pero también reconocí que sin la mentoria de mi supervisor y la paciencia de mis compañeros, no habría logrado tanto."
+    },
+    {
+      "id": 42,
+      "questionText": "Cuéntame sobre una vez en la que tuviste que cambiar tu enfoque de comunicación para ser efectivo con una audiencia diferente.",
+      "category": "Comunicación",
+      "competency": "Adaptabilidad comunicativa",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Identifica que su estilo habitual de comunicación no funciona con esta audiencia",
+        "Adapta el nivel técnico, formato y tono del mensaje",
+        "Verifica que el mensaje fue recibido correctamente",
+        "Muestra flexibilidad para usar diferentes canales o formatos",
+        "El resultado demuestra comunicación efectiva con la nueva audiencia"
+      ],
+      "redFlags": [
+        "Usa el mismo estilo de comunicación con todos sin adaptar",
+        "No detecta que su mensaje no está llegando",
+        "Culpa a la audiencia por no entender en vez de adaptarse",
+        "Solo se comunica de forma escrita o solo verbal sin variar"
+      ],
+      "exampleGoodAnswer": "En mis prácticas tuve que presentar los avances técnicos del sprint al gerente de operaciones, que no era técnico. Mis primeros reportes eran demasiado técnicos: hablaba de migrations, endpoints y refactoring. Vi que no conectaba. Cambié mi enfoque: empecé a presentar en términos de impacto de negocio. En vez de 'implementamos 5 endpoints de la API', decía 'ahora los usuarios pueden generar sus reportes en 3 clics en vez de 10'. En vez de 'refactorizamos la capa de datos', decía 'redujimos el tiempo de carga de 8 segundos a 1 segundo'. El gerente empezó a hacer preguntas y a interesarse genuinamente en nuestros sprints."
+    },
+    {
+      "id": 43,
+      "questionText": "Describe una situación en la que no estabas de acuerdo con una decisión de tu superior pero tuviste que ejecutarla.",
+      "category": "Adaptabilidad al cambio",
+      "competency": "Profesionalismo y compromiso organizacional",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Expresa su desacuerdo de forma respetuosa y con argumentos antes de la decisión",
+        "Una vez tomada la decisión, la ejecuta con profesionalismo y calidad",
+        "No sabotea ni se queja con el equipo después de la decisión",
+        "Entiende que no siempre tendrá la razón y acepta la jerarquía",
+        "Si la decisión resulta mal, no dice 'te lo dije'"
+      ],
+      "redFlags": [
+        "Ejecuta con desgano evidente para demostrar que tenía razón",
+        "Se queja con compañeros y genera mal ambiente",
+        "Sabotea sutilmente la decisión para que falle",
+        "No expresó su desacuerdo cuando tuvo la oportunidad y solo guardó resentimiento"
+      ],
+      "exampleGoodAnswer": "Mi supervisor decidió usar una librería de JavaScript que yo consideraba poco mantenida (no tenía actualizaciones en 2 años). Le expresé mi preocupación con datos: le mostré el repo de GitHub con los issues abiertos y la fecha del último commit. Escuchó pero decidió mantener la librería porque el equipo ya la conocía y el deadline era ajustado. Acepté la decisión y la implementé lo mejor posible, pero dejé documentado en el README qué alternativas había y por qué las sugerí. Tres meses después, cuando hubo un bug por la librería, mi supervisor me pidió liderar la migración a la alternativa que yo había sugerido. No dije 'te lo dije', solo empecé a migrar."
+    },
+    {
+      "id": 44,
+      "questionText": "¿Alguna vez identificaste una oportunidad de automatizar algo que se hacía manualmente? Cuéntame.",
+      "category": "Iniciativa y proactividad",
+      "competency": "Mentalidad de automatización y eficiencia",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Identifica un proceso manual repetitivo que consume tiempo del equipo",
+        "Propone y desarrolla una solución de automatización factible",
+        "Cuantifica el ahorro de tiempo o reducción de errores",
+        "La automatización es mantenible y documentada",
+        "Capacita al equipo para usar la automatización"
+      ],
+      "redFlags": [
+        "Automatiza algo que no valía la pena automatizar (el esfuerzo supera el beneficio)",
+        "La automatización es frágil y se rompe constantemente",
+        "Solo él puede mantener la automatización (no está documentada)",
+        "No puede cuantificar el beneficio"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, noté que cada viernes alguien del equipo dedicaba 2 horas a generar un reporte de Excel con los bugs resueltos de la semana para enviárselo al gerente. Era copiar datos de Azure DevOps a Excel manualmente. Escribí un script en PowerShell que consultaba la API de Azure DevOps, filtraba los work items cerrados en la semana, y generaba el Excel automáticamente. Lo publiqué como una GitHub Action que corría los viernes a las 8 AM y enviaba el Excel por correo. El equipo ahorraba 8 horas al mes y el reporte ya no tenía errores de copiar y pegar."
+    },
+    {
+      "id": 45,
+      "questionText": "Háblame de una situación en la que tu ética o valores entraron en conflicto con lo que te pedían hacer.",
+      "category": "Toma de decisiones",
+      "competency": "Integridad y ética profesional",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Identifica claramente el conflicto ético sin exagerar",
+        "Actúa con integridad manteniendo sus valores de forma profesional",
+        "Busca una solución que sea ética Y funcional",
+        "Comunica su posición con respeto, sin moralizar",
+        "Acepta las consecuencias de su decisión ética"
+      ],
+      "redFlags": [
+        "Cede en sus valores sin cuestionarlo",
+        "Se convierte en moralista y juzga a los demás",
+        "Inventa una situación ética para sonar bien",
+        "No hizo nada al respecto y solo se quejó internamente"
+      ],
+      "exampleGoodAnswer": "En mis prácticas, mi supervisor me pidió que en el reporte de avance del sprint marcáramos como 'completadas' 3 tareas que estaban al 80% para que el dashboard se viera bien ante el director. Me incomodaba porque era inflar los números. Le dije: 'Entiendo que quieres mostrar buen progreso, pero si marcamos incompletas como completas y después fallan en producción, va a ser peor. ¿Qué te parece si las dejamos como están y agregamos una nota explicando que están al 80% y se terminan esta semana?'. Aceptó y el director valoró la transparencia. Mi supervisor después me agradeció porque dice que le ayudó a cambiar cómo reportaba."
+    },
+    {
+      "id": 46,
+      "questionText": "Cuéntame sobre una vez que tuviste que aprender de alguien con menos experiencia o jerarquía que tú.",
+      "category": "Aprendizaje continuo",
+      "competency": "Humildad intelectual",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Reconoce que el conocimiento no depende de la jerarquía o experiencia",
+        "Muestra genuina apertura a aprender de quien sea",
+        "Describe qué aprendió y cómo lo aplicó",
+        "No muestra incomodidad o vergüenza por aprender de alguien 'menor'",
+        "Reconoce públicamente la contribución de esa persona"
+      ],
+      "redFlags": [
+        "Muestra incomodidad por haber aprendido de alguien con menos experiencia",
+        "No reconoce que aprendió algo, minimiza la contribución del otro",
+        "Nunca ha aprendido de alguien con menos experiencia (falta de humildad)",
+        "Dice que aprende de todos pero no da un ejemplo concreto"
+      ],
+      "exampleGoodAnswer": "En mi equipo de prácticas, llegó un practicante nuevo que sabía mucho de CSS y animaciones web. Yo me consideraba buen desarrollador pero mi frontend siempre se veía genérico. En vez de ignorarlo porque tenía menos experiencia, le pedí que me enseñara cómo hacía sus layouts con CSS Grid y Flexbox. En una sesión de 2 horas aprendí más de CSS que en años de tutorials. Apliqué lo que me enseñó en el dashboard que estaba construyendo y mi supervisor notó la diferencia visual. En la retrospectiva, reconocí públicamente que el practicante nuevo me había enseñado a hacer mejor frontend."
+    },
+    {
+      "id": 47,
+      "questionText": "¿Puedes describir una situación en la que tuviste que manejar expectativas poco realistas de un profesor, jefe o cliente?",
+      "category": "Manejo de presión y deadlines",
+      "competency": "Gestión de expectativas",
+      "evaluationMethod": "STAR",
+      "difficulty": "Senior",
+      "evaluationCriteria": [
+        "Identifica las expectativas poco realistas con datos, no con opiniones",
+        "Comunica las limitaciones de forma profesional y propositiva",
+        "Propone alternativas factibles que satisfagan las necesidades reales",
+        "No simplemente dice 'no se puede' — ofrece qué SÍ se puede hacer",
+        "Negocia un alcance realista que ambas partes acepten"
+      ],
+      "redFlags": [
+        "Acepta las expectativas irrealistas sin cuestionar y después falla",
+        "Solo dice que no se puede sin ofrecer alternativas",
+        "Es confrontativo o irrespetuoso al manejar las expectativas",
+        "No presenta datos que respalden por qué es poco realista"
+      ],
+      "exampleGoodAnswer": "Mi profesor pidió que en 4 semanas desarrolláramos un e-commerce completo con carrito, pagos, inventario y sistema de recomendaciones con IA. Con un equipo de 3 personas era imposible. En vez de solo quejarme, hice un desglose de horas estimadas para cada módulo y se lo presenté: 'Profesor, con 3 personas y 4 semanas tenemos ~360 horas-persona. El e-commerce básico toma ~300 horas, las recomendaciones con IA al menos ~200 más. ¿Podemos negociar el alcance?'. Propuse entregar el e-commerce funcional con un módulo de recomendaciones simplificado basado en categorías, no IA. Aceptó y entregamos con 9."
+    },
+    {
+      "id": 48,
+      "questionText": "Describe una vez en la que tuviste que integrar tu trabajo con el de otros equipos o personas externas.",
+      "category": "Trabajo en equipo",
+      "competency": "Colaboración inter-equipos",
+      "evaluationMethod": "STAR",
+      "difficulty": "Mid",
+      "evaluationCriteria": [
+        "Describe los desafíos de coordinación entre equipos diferentes",
+        "Muestra habilidad para comunicarse con personas de contextos técnicos diferentes",
+        "Establece acuerdos claros: interfaces, formatos, plazos",
+        "Resuelve problemas de integración de forma proactiva",
+        "El resultado muestra una integración exitosa"
+      ],
+      "redFlags": [
+        "Culpa al otro equipo por todos los problemas de integración",
+        "No se comunicó con el otro equipo hasta el último momento",
+        "No estableció contratos o interfaces claras",
+        "Trabajó en aislamiento y esperó que 'mágicamente' todo se integrara"
+      ],
+      "exampleGoodAnswer": "En mi proyecto de ingeniería de software, nuestro equipo hacía el backend API y otro equipo hacía el frontend en React. Al principio tuvimos muchos problemas: ellos esperaban un formato de respuesta y nosotros devolvíamos otro. Propuse una reunión conjunta donde definimos un contrato de API: documentamos cada endpoint en Swagger con examples de request y response. Creé un ambiente de staging donde ellos podían probar contra nuestra API en desarrollo. También establecimos un canal de Slack compartido para resolver dudas rápido. La integración final tomó solo 2 horas en vez de los 3 días que tardó el semestre anterior con otro equipo."
+    },
+    {
+      "id": 49,
+      "questionText": "Cuéntame sobre una ocasión en la que tuviste que gestionar tu propio estrés durante un periodo particularmente difícil.",
+      "category": "Gestión del tiempo",
+      "competency": "Autoregulación emocional y manejo del estrés",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Reconoce el estrés como algo normal sin pretender que es inmune",
+        "Describe estrategias específicas de manejo del estrés, no solo 'aguantar'",
+        "Las estrategias son saludables, no destructivas (no recurre a alcohol, aislamiento, etc.)",
+        "Mantiene su rendimiento a un nivel aceptable a pesar del estrés",
+        "Pide ayuda cuando lo necesita sin verlo como debilidad"
+      ],
+      "redFlags": [
+        "Dice que nunca se estresa (falta de autoconciencia)",
+        "Glorifica el sufrimiento como señal de compromiso",
+        "Sus estrategias de manejo son aislarse o 'simplemente aguantar'",
+        "El estrés lo llevó al burnout y no aprendió nada de la experiencia"
+      ],
+      "exampleGoodAnswer": "En época de finales de séptimo semestre, tenía 3 exámenes, 2 entregas de proyecto y mi servicio social. Empecé a dormir mal y a sentirme abrumado. En vez de seguir hasta tronarme, implementé tres cosas: empecé a ir al gimnasio 30 minutos diarios aunque sintiera que 'no tenía tiempo' (paradójicamente me daba más energía), usé la técnica Pomodoro para estudiar (25 min estudio, 5 min descanso), y hablé con un amigo que estaba en la misma situación para no sentirme solo. También prioricé: identifiqué que una materia ya la tenía casi asegurada y le dediqué menos tiempo. Pasé todo y aprendí que manejar el estrés es una habilidad que se practica, no algo que se tiene o no."
+    },
+    {
+      "id": 50,
+      "questionText": "¿Hay alguna habilidad blanda que consideras que necesitas mejorar? ¿Qué estás haciendo al respecto?",
+      "category": "Aprendizaje continuo",
+      "competency": "Autoconocimiento y desarrollo personal",
+      "evaluationMethod": "STAR",
+      "difficulty": "Junior",
+      "evaluationCriteria": [
+        "Identifica una debilidad real y específica, no una disfrazada de fortaleza",
+        "Muestra autoconciencia honesta sin ser autodestructivo",
+        "Describe acciones concretas que está tomando para mejorar",
+        "Mide su progreso de alguna forma",
+        "La debilidad es relevante para el contexto profesional"
+      ],
+      "redFlags": [
+        "Dice 'soy demasiado perfeccionista' u otra debilidad disfrazada de fortaleza",
+        "No identifica ninguna área de mejora (falta de autoconocimiento)",
+        "Identifica la debilidad pero no está haciendo nada al respecto",
+        "La debilidad no tiene nada que ver con el contexto profesional"
+      ],
+      "exampleGoodAnswer": "Mi mayor debilidad es la comunicación en presentaciones orales. Me pongo nervioso, hablo rápido y me cuesta estructurar mis ideas frente a un grupo. Para mejorarlo, me ofrezco voluntariamente a presentar en clase aunque me cueste — la práctica es la única forma. También empecé a grabarme practicando presentaciones y a verme para identificar qué mejorar. Un compañero me sugirió que estructurara mis presentaciones con la regla del 3: tres puntos principales, tres ejemplos, tres conclusiones. He mejorado bastante, pero sé que todavía me falta. Lo importante es que ya no evito las presentaciones."
+    }
+  ]
+}

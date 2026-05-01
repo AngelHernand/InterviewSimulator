@@ -1,0 +1,34 @@
+Analiza la siguiente entrevista técnica y genera una evaluación estructurada.
+
+ENTREVISTA COMPLETA:
+---
+{{HISTORIAL}}
+---
+
+TIPO: {{TIPO}} | TECNOLOGÍA: {{TECNOLOGIA}} | NIVEL ESPERADO: {{NIVEL}}
+
+Responde EXCLUSIVAMENTE con un JSON válido (sin markdown, sin ```):
+{
+  "puntuacionGeneral": <0-100>,
+  "nivelEvaluado": "<Junior|Mid|Senior>",
+  "competencias": [
+    {
+      "nombre": "<nombre de la competencia>",
+      "puntuacion": <1-5>,
+      "justificacion": "<evidencia concreta de la entrevista>"
+    }
+  ],
+  "resumenGeneral": "<2-3 oraciones>",
+  "fortalezas": ["<fortaleza 1>", "<fortaleza 2>"],
+  "areasDeMejora": ["<area 1>", "<area 2>"],
+  "recomendacion": "<Apto|Con reservas|No apto>"
+}
+
+COMPETENCIAS A EVALUAR:
+- Conocimiento técnico (dominio del tema)
+- Resolución de problemas (razonamiento, enfoque analítico)
+- Comunicación (claridad, estructura de respuestas)
+- Experiencia práctica (ejemplos reales, profundidad)
+{{COMPETENCIAS_BEHAVIORAL}}
+
+Sé objetivo. Basa la puntuación en evidencia concreta de las respuestas, no en suposiciones.

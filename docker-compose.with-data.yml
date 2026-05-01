@@ -1,0 +1,33 @@
+# =====================================================
+# Override para reusar data existente del Scraping_module
+#
+# Usa los volúmenes Docker del compose anterior (ejecutado
+# desde Windows/PowerShell) y el bind mount de Qdrant.
+#
+# Uso:
+#   docker compose -f docker-compose.yml -f docker-compose.with-data.yml up -d --build
+#
+# IMPORTANTE: Los nombres de volumen deben coincidir con los
+# que creó el compose original del Scraping_module. Verifica con:
+#   docker volume ls | grep scraping
+# =====================================================
+
+services:
+  # Evita que los workers one-shot re-ejecuten el pipeline
+  # si la data ya existe. Puedes omitirlos o dejarlos — los
+  # scrapers verifican duplicados por hash SHA-256.
+  scraping-worker:
+    profiles:
+      - pipeline   # Solo corre si haces: docker compose ... --profile pipeline up
+  rag-worker:
+    profiles:
+      - pipeline
+
+volumes:
+  sqlserver_data:
+    external: true
+    name: scraping_module_sqlserver_data
+
+  ollama_data:
+    external: true
+    name: scraping_module_ollama_data

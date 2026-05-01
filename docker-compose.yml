@@ -1,0 +1,308 @@
+# =====================================================
+#  InterviewSimulator — Docker Compose UNIFICADO
+#
+#  Orquesta infraestructura compartida (SQL Server, Qdrant,
+#  Ollama, RabbitMQ) + servicios de aplicación (API Gateway,
+#  interview-api, frontend) + workers one-shot del módulo de
+#  scraping + RAG.
+#
+#  Uso:
+#    cp .env.example .env
+#    docker compose up -d --build
+#
+#  Puerto público principal: API Gateway en ${GATEWAY_PORT:-5000}
+#  El frontend (puerto ${FRONTEND_PORT:-3000}) apunta al gateway.
+# =====================================================
+
+services:
+
+  # ══════════════════════════════════════════════════
+  # INFRAESTRUCTURA
+  # ══════════════════════════════════════════════════
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: is_sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD}"
+      MSSQL_PID: "Developer"
+    ports:
+      - "${SQLSERVER_PORT:-1433}:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - interview-network
+
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: is_sqlserver_init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD}"
+      SQL_HOST: "sqlserver"
+    volumes:
+      - ./docker/init-all-databases.sql:/docker-entrypoint-initdb/init-all-databases.sql:ro
+      - ./docker/init-all-databases.sh:/docker-entrypoint-initdb/init-all-databases.sh:ro
+    entrypoint: ["/bin/bash", "/docker-entrypoint-initdb/init-all-databases.sh"]
+    restart: "no"
+    networks:
+      - interview-network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: is_qdrant
+    ports:
+      - "${QDRANT_REST_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: "6334"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    restart: unless-stopped
+    networks:
+      - interview-network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: is_ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - interview-network
+
+  # Descarga ambos modelos (chat + embeddings) al arrancar
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: is_ollama_pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: "http://ollama:11434"
+    entrypoint: >
+      /bin/sh -c "
+      echo '[ollama-pull] pulling ${OLLAMA_CHAT_MODEL:-llama3.1:8b}' &&
+      ollama pull ${OLLAMA_CHAT_MODEL:-llama3.1:8b} &&
+      echo '[ollama-pull] pulling ${OLLAMA_EMBED_MODEL:-nomic-embed-text}' &&
+      ollama pull ${OLLAMA_EMBED_MODEL:-nomic-embed-text} &&
+      echo '[ollama-pull] done'
+      "
+    restart: "no"
+    networks:
+      - interview-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: is_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-guest}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-guest}"
+      RABBITMQ_DEFAULT_VHOST: "${RABBITMQ_VHOST:-/}"
+    ports:
+      - "${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - interview-network
+
+  # ══════════════════════════════════════════════════
+  # WORKERS ONE-SHOT (Scraping → RAG)
+  # ══════════════════════════════════════════════════
+
+  scraping-worker:
+    build:
+      context: ./Scraping_module
+      dockerfile: src/InterviewSimulator.Scraping.Worker/Dockerfile
+    container_name: is_scraping_worker
+    profiles: ["pipeline"]
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      sqlserver-init:
+        condition: service_completed_successfully
+    environment:
+      DOTNET_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=InterviewSimulator;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      # PARTE 4 (IT Profiles): al terminar, el worker marca IsScraped=true
+      # en UsersDB.Technologies para las techs vistas en ScrapedQuestions.
+      ConnectionStrings__UsersConnection: "Server=sqlserver;Database=UsersDB;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+    restart: "no"
+    networks:
+      - interview-network
+
+  rag-worker:
+    build:
+      context: ./Scraping_module
+      dockerfile: src/InterviewSimulator.RAG.Worker/Dockerfile
+    container_name: is_rag_worker
+    profiles: ["pipeline"]
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+      scraping-worker:
+        condition: service_completed_successfully
+    environment:
+      DOTNET_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=InterviewSimulator;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      Qdrant__Host: "qdrant"
+      Qdrant__Port: "6334"
+      OpenAI__ApiKey: "ollama"
+      OpenAI__BaseUrl: "http://ollama:11434/v1"
+      # Procesar TODO lo pendiente en una corrida (7000+ items)
+      RagPipeline__ProcessingBatchSize: "10000"
+    restart: "no"
+    networks:
+      - interview-network
+
+  # ══════════════════════════════════════════════════
+  # APLICACIÓN
+  # ══════════════════════════════════════════════════
+
+  interview-api:
+    build:
+      context: .
+      dockerfile: Interview_TT/Interview_Base/Dockerfile
+    container_name: is_interview_api
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      sqlserver-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=UsersDB;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      ConnectionStrings__ScrapingConnection: "Server=sqlserver;Database=InterviewSimulator;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      JwtSettings__Secret: "${JWT_SECRET}"
+      JwtSettings__Issuer: "${JWT_ISSUER:-UsersAPI}"
+      JwtSettings__Audience: "${JWT_AUDIENCE:-UsersAPI}"
+      JwtSettings__ExpirationMinutes: "${JWT_EXPIRATION_MINUTES:-60}"
+      JwtSettings__RefreshTokenExpirationDays: "${JWT_REFRESH_DAYS:-7}"
+      Security__MaxLoginAttempts: "${SECURITY_MAX_LOGIN_ATTEMPTS:-5}"
+      Security__LockoutDurationMinutes: "${SECURITY_LOCKOUT_MINUTES:-30}"
+      Ollama__BaseUrl: "http://ollama:11434"
+      Ollama__Model: "${OLLAMA_CHAT_MODEL:-llama3.1:8b}"
+      Ollama__NumCtx: "${OLLAMA_NUM_CTX:-16384}"
+      Qdrant__BaseUrl: "http://qdrant:6333"
+      Qdrant__CollectionName: "interview_questions"
+      RabbitMq__Host: "rabbitmq"
+      RabbitMq__Port: "5672"
+      RabbitMq__Username: "${RABBITMQ_USER:-guest}"
+      RabbitMq__Password: "${RABBITMQ_PASSWORD:-guest}"
+      RabbitMq__VirtualHost: "${RABBITMQ_VHOST:-/}"
+    ports:
+      - "${INTERVIEW_API_PORT:-5240}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - interview-network
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    container_name: is_api_gateway
+    depends_on:
+      interview-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_URLS: "http://+:8080"
+      JwtSettings__Secret: "${JWT_SECRET}"
+      JwtSettings__Issuer: "${JWT_ISSUER:-UsersAPI}"
+      JwtSettings__Audience: "${JWT_AUDIENCE:-UsersAPI}"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=UsersDB;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      Downstream__InterviewApi: "http://interview-api:8080"
+      Downstream__Qdrant: "http://qdrant:6333"
+      Downstream__Ollama: "http://ollama:11434"
+      Downstream__RabbitMq: "amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/"
+    ports:
+      - "${GATEWAY_PORT:-5000}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      interview-network:
+        aliases:
+          # Alias para que el nginx del frontend (configurado con
+          # `proxy_pass http://backend:8080/`) apunte transparentemente
+          # al gateway sin modificar nginx.conf.
+          - backend
+
+  frontend:
+    build:
+      context: ./Interview_TT/users-web
+      dockerfile: Dockerfile
+    container_name: is_frontend
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    environment:
+      # El frontend (React + Nginx) apunta al gateway, no al backend directo
+      VITE_API_BASE_URL: "http://localhost:${GATEWAY_PORT:-5000}"
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    networks:
+      - interview-network
+
+volumes:
+  sqlserver_data: {}
+  ollama_data: {}
+  rabbitmq_data: {}
+
+networks:
+  interview-network:
+    driver: bridge
+    name: interview-network

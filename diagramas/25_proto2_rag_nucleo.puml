@@ -1,0 +1,319 @@
+@startuml
+!theme plain
+left to right direction
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<hosting>>      #D1E0F5
+    BorderColor<<hosting>>          #3A6FB0
+    BackgroundColor<<orchestrator>> #C6E2C6
+    BorderColor<<orchestrator>>     #4F8F4F
+    BackgroundColor<<processing>>   #D1E0F5
+    BorderColor<<processing>>       #3A6FB0
+    BackgroundColor<<embedding>>    #FFE4B3
+    BorderColor<<embedding>>        #B97A1A
+    BackgroundColor<<vectorstore>>  #C9E4DC
+    BorderColor<<vectorstore>>      #3E8275
+    BackgroundColor<<repository>>   #D1E0F5
+    BorderColor<<repository>>       #3A6FB0
+    BackgroundColor<<dbcontext>>    #E5D4F0
+    BorderColor<<dbcontext>>        #6F4A8C
+    BackgroundColor<<interface>>    #FFF6BF
+    BorderColor<<interface>>        #B5A100
+    BackgroundColor<<config>>       #F0D6D6
+    BorderColor<<config>>           #A04848
+}
+
+title Diagrama de Clases — Prototipo II: Núcleo del pipeline RAG
+
+' ─────────────── Capa de Hosting ───────────────
+package "Capa de Hosting" #FAFAFA {
+    class Program <<hosting>> {
+        + static Main(args) : Task
+        .. responsabilidades ..
+        - registrar DI
+        - resolver orchestrator
+        - invocar RunAsync()
+    }
+
+    interface IRagPipelineOrchestrator <<interface>> {
+        + RunAsync(ct) : Task<PipelineResult>
+    }
+
+    class RagPipelineOrchestrator <<orchestrator>> {
+        - _reader : IScrapedDataReader
+        - _cleaner : ITextCleaner
+        - _chunker : IChunkingService
+        - _enricher : ChunkMetadataEnricher
+        - _embedder : IEmbeddingService
+        - _vectorStore : IVectorStoreService
+        - _status : IProcessingStatusRepository
+        - _settings : RagPipelineSettings
+        ..
+        + RunAsync(ct) : Task<PipelineResult>
+        - ProcessBatchAsync(batch) : Task
+        - ProcessQuestionAsync(q) : Task
+    }
+}
+
+' ─────────────── Capa de Procesamiento ───────────────
+package "Capa de Procesamiento" #FAFAFA {
+    interface ITextCleaner <<interface>> {
+        + Clean(rawHtml, lang) : CleanedDocument
+    }
+
+    interface IChunkingService <<interface>> {
+        + Chunk(text, type) : List<TextChunk>
+    }
+
+    class HtmlTextCleaner <<processing>> {
+        - _normalizer : TextNormalizer
+        - _langDetector : LanguageDetector
+        ..
+        + Clean(rawHtml) : CleanedDocument
+        - StripTags(html) : string
+    }
+
+    class TextNormalizer <<processing>> {
+        + Normalize(text) : string
+        - CollapseWhitespace(text) : string
+        - UnifyDiacritics(text) : string
+    }
+
+    class LanguageDetector <<processing>> {
+        + Detect(text) : (lang, confidence)
+    }
+
+    class ChunkingService <<processing>> {
+        - _qaChunker : InterviewQuestionChunker
+        - _recursiveChunker : RecursiveTextChunker
+        - _tokenCounter : TokenCounter
+        ..
+        + Chunk(text, type) : List<TextChunk>
+        - RouteByContentType(type) : IChunker
+    }
+
+    class InterviewQuestionChunker <<processing>> {
+        + Chunk(qa) : List<TextChunk>
+        .. preserva bloque P+R ..
+    }
+
+    class RecursiveTextChunker <<processing>> {
+        - _maxTokens : int = 750
+        ..
+        + Chunk(text) : List<TextChunk>
+        - SplitByParagraph(text) : List<string>
+        - SplitBySentence(p) : List<string>
+    }
+
+    class TokenCounter <<processing>> {
+        + Count(text) : int
+    }
+
+    class ChunkMetadataEnricher <<processing>> {
+        + Enrich(chunk, src) : TextChunk
+        .. agrega category, tech,
+        difficulty, lang, url ..
+    }
+}
+
+' ─────────────── Capa de Embeddings ───────────────
+package "Capa de Embeddings" #FAFAFA {
+    interface IEmbeddingService <<interface>> {
+        + EmbedAsync(text, ct) : Task<float[]>
+        + EmbedBatchAsync(texts, ct) : Task<List<float[]>>
+    }
+
+    class OpenAIEmbeddingService <<embedding>> {
+        - _httpClient : HttpClient
+        - _cache : EmbeddingCache
+        - _settings : OpenAISettings
+        ..
+        + EmbedAsync(text, ct) : Task<float[]>
+        + EmbedBatchAsync(texts, ct) : Task<List<float[]>>
+        - CallOllamaAsync(text) : Task<float[]>
+    }
+
+    class EmbeddingCache <<embedding>> {
+        - _cache : MemoryCache
+        ..
+        + TryGet(hash) : float[]?
+        + Set(hash, vector) : void
+    }
+}
+
+' ─────────────── Capa de Vector Store ───────────────
+package "Capa de Vector Store" #FAFAFA {
+    interface IVectorStoreService <<interface>> {
+        + EnsureCollectionAsync(dims, dist) : Task
+        + UpsertBatchAsync(points) : Task<List<Guid>>
+        + SearchAsync(vector, filters, topK) : Task<List<SearchHit>>
+    }
+
+    class QdrantVectorStoreService <<vectorstore>> {
+        - _client : QdrantClient
+        - _mgr : QdrantCollectionManager
+        - _settings : QdrantSettings
+        ..
+        + EnsureCollectionAsync(...) : Task
+        + UpsertBatchAsync(points) : Task<List<Guid>>
+        + SearchAsync(...) : Task<List<SearchHit>>
+    }
+
+    class QdrantCollectionManager <<vectorstore>> {
+        - _client : QdrantClient
+        ..
+        + CreateAsync(name, dims, dist) : Task
+        + DeleteAsync(name) : Task
+        + ConfigureIndexesAsync(name) : Task
+    }
+
+    class QdrantHealthCheck <<vectorstore>> {
+        + CheckHealthAsync(ct) : Task<HealthCheckResult>
+    }
+}
+
+' ─────────────── Capa de Datos ───────────────
+package "Capa de Datos" #FAFAFA {
+    interface IProcessingStatusRepository <<interface>> {
+        + GetPendingBatchAsync(size) : Task<List<int>>
+        + MarkProcessingAsync(id) : Task
+        + MarkDoneAsync(id, pointIds, model) : Task
+        + MarkFailedAsync(id, error) : Task
+    }
+
+    class ProcessingStatusRepository <<repository>> {
+        - _context : ProcessingDbContext
+        ..
+        + GetPendingBatchAsync(size) : Task<List<int>>
+        + MarkProcessingAsync(id) : Task
+        + MarkDoneAsync(...) : Task
+        + MarkFailedAsync(id, error) : Task
+    }
+
+    class ScrapedDataReader <<repository>> {
+        - _context : ProcessingDbContext
+        ..
+        + GetPendingBatchAsync(size) : Task<List<ScrapedItem>>
+        + GetQuestionByIdAsync(id) : Task<ScrapedQuestion?>
+    }
+
+    class ProcessingDbContext <<dbcontext>> {
+        + ScrapedQuestions : DbSet
+        + ScrapedDocuments : DbSet
+        + ProcessingStatuses : DbSet
+    }
+}
+
+' ─────────────── Capa de Retrieval (consumida por Interview_TT) ───────────────
+package "Capa de Retrieval" #FAFAFA {
+    interface IRetrievalService <<interface>> {
+        + RetrieveAsync(query) : Task<RetrievalResult>
+    }
+
+    class RetrievalService <<orchestrator>> {
+        - _qb : QueryBuilder
+        - _vs : IVectorStoreService
+        - _reranker : RetrievalReranker
+        - _assembler : ContextAssembler
+        ..
+        + RetrieveAsync(query) : Task<RetrievalResult>
+    }
+
+    class QueryBuilder <<processing>>
+    class RetrievalReranker <<processing>>
+    class ContextAssembler <<processing>>
+}
+
+' ─────────────── Configuración ───────────────
+class RagPipelineSettings <<config>> {
+    + BatchSize : int = 50
+    + MaxChunkTokens : int = 750
+    + MinChunkTokens : int = 50
+    + RetryCount : int = 3
+}
+
+class OpenAISettings <<config>> {
+    + BaseUrl : string
+    + ApiKey : string
+    + EmbeddingModel : string = "nomic-embed-text"
+    + EmbeddingDimensions : int = 768
+}
+
+class QdrantSettings <<config>> {
+    + Host : string
+    + Port : int = 6334
+    + CollectionName : string = "interview_questions"
+    + Distance : string = "Cosine"
+}
+
+' ─────────────── Layout (forzar grid vertical) ───────────────
+Program -[hidden]down- RagPipelineOrchestrator
+RagPipelineOrchestrator -[hidden]down- HtmlTextCleaner
+HtmlTextCleaner -[hidden]right- OpenAIEmbeddingService
+OpenAIEmbeddingService -[hidden]down- QdrantVectorStoreService
+QdrantVectorStoreService -[hidden]right- ProcessingStatusRepository
+ProcessingStatusRepository -[hidden]down- RetrievalService
+
+' ─────────────── Relaciones ───────────────
+Program --> IRagPipelineOrchestrator : resuelve
+RagPipelineOrchestrator ..|> IRagPipelineOrchestrator
+
+RagPipelineOrchestrator --> ScrapedDataReader : lee
+RagPipelineOrchestrator --> ITextCleaner : limpia
+RagPipelineOrchestrator --> IChunkingService : segmenta
+RagPipelineOrchestrator --> ChunkMetadataEnricher : enriquece
+RagPipelineOrchestrator --> IEmbeddingService : vectoriza
+RagPipelineOrchestrator --> IVectorStoreService : indexa
+RagPipelineOrchestrator --> IProcessingStatusRepository : actualiza estado
+RagPipelineOrchestrator ..> RagPipelineSettings : configurado por
+
+HtmlTextCleaner ..|> ITextCleaner
+HtmlTextCleaner --> TextNormalizer
+HtmlTextCleaner --> LanguageDetector
+
+ChunkingService ..|> IChunkingService
+ChunkingService --> InterviewQuestionChunker
+ChunkingService --> RecursiveTextChunker
+ChunkingService --> TokenCounter
+
+OpenAIEmbeddingService ..|> IEmbeddingService
+OpenAIEmbeddingService --> EmbeddingCache
+OpenAIEmbeddingService ..> OpenAISettings
+
+QdrantVectorStoreService ..|> IVectorStoreService
+QdrantVectorStoreService --> QdrantCollectionManager
+QdrantVectorStoreService ..> QdrantSettings
+QdrantHealthCheck ..> QdrantVectorStoreService
+
+ProcessingStatusRepository ..|> IProcessingStatusRepository
+ProcessingStatusRepository --> ProcessingDbContext
+ScrapedDataReader --> ProcessingDbContext
+
+RetrievalService ..|> IRetrievalService
+RetrievalService --> QueryBuilder
+RetrievalService --> RetrievalReranker
+RetrievalService --> ContextAssembler
+RetrievalService --> IVectorStoreService
+
+note right of OpenAIEmbeddingService
+  Nombre histórico — apunta al
+  endpoint OpenAI-compatible de
+  Ollama (/v1/embeddings).
+  Sin dependencia de APIs externas.
+end note
+
+note bottom of RetrievalService
+  Capa consumida por Interview_TT
+  durante la entrevista,
+  no por el worker RAG.
+end note
+
+@enduml

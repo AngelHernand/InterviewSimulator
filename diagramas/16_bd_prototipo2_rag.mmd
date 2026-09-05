@@ -1,0 +1,41 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: default
+---
+erDiagram
+    ScrapedQuestions ||--|| ProcessingStatuses : "ScrapedQuestionId UNIQUE (sin FK)"
+    ProcessingStatuses }o--|| Qdrant_Collection : "QdrantPointIds (lista serializada)"
+
+    ScrapedQuestions {
+        int    Id PK
+        string QuestionText
+        string Technology
+        int    Category
+        int    DifficultyLevel
+        string HashFingerprint
+    }
+
+    ProcessingStatuses {
+        int       Id PK
+        int       ScrapedQuestionId "UNIQUE"
+        int       State "0=Pending 1=Processing 2=Done 3=Failed"
+        int       ChunksGenerated
+        string    EmbeddingModel "nomic-embed-text"
+        string    QdrantCollectionName "interview_questions"
+        string    QdrantPointIds "lista de UUIDs"
+        datetime2 ProcessedAt
+        string    ErrorMessage
+        int       RetryCount
+        datetime2 CreatedAt
+        datetime2 UpdatedAt
+    }
+
+    Qdrant_Collection {
+        string CollectionName "interview_questions"
+        int    Vectors "29371"
+        int    Dimensions "768"
+        string Distance "Cosine"
+        string Payload "category, difficulty, technology, source_url, question_id, chunk_index"
+    }

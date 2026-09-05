@@ -1,0 +1,81 @@
+---
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 15px
+  sequence:
+    actorMargin: 60
+    boxMargin: 14
+    messageMargin: 40
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor Op as Operador
+    participant Orch as :RagPipelineOrchestrator
+    participant Rd as :ScrapedDataReader
+    participant Cl as :HtmlTextCleaner
+    participant Ch as :ChunkingService
+    participant Em as :OpenAIEmbeddingService<br/>(Ollama-compatible)
+    participant Q as :QdrantVectorStoreService
+    participant St as :ProcessingStatusRepository
+    participant OL as «svc»<br/>Ollama<br/>nomic-embed-text
+    participant QD as «DB»<br/>Qdrant<br/>interview_questions
+
+    Op->>+Orch: docker compose --profile pipeline up rag-worker
+    Orch->>+Q: EnsureCollectionAsync(768, Cosine)
+    Q->>QD: CREATE COLLECTION (si no existe)
+    Q-->>-Orch: ok
+
+    loop por cada lote pendiente
+        Orch->>+Rd: GetPendingBatchAsync(size=50)
+        Rd-->>-Orch: List<ScrapedQuestion>
+
+        loop por cada pregunta del lote
+            Orch->>+St: MarkProcessingAsync(questionId)
+            St-->>-Orch: void
+
+            Orch->>+Cl: Clean(rawHtml)
+            Cl->>Cl: strip tags, normalize, detect lang
+            alt idioma ∉ {es, en}
+                Cl-->>Orch: null
+                Orch->>St: MarkFailedAsync(idioma_no_soportado)
+            else idioma válido
+                Cl-->>-Orch: textoLimpio
+
+                Orch->>+Ch: Chunk(text, contentType)
+                alt es Q&A
+                    Ch->>Ch: InterviewQuestionChunker<br/>(pregunta + respuesta como bloque)
+                else documento largo
+                    Ch->>Ch: RecursiveTextChunker<br/>(~750 tokens, respeta párrafos)
+                end
+                Ch-->>-Orch: List<Chunk>
+
+                loop por cada chunk
+                    Orch->>Orch: ChunkMetadataEnricher.Enrich()
+
+                    alt cache hit
+                        Orch->>+Em: GetCached(hash)
+                        Em-->>-Orch: vector
+                    else cache miss
+                        Orch->>+Em: EmbedAsync(text)
+                        Em->>+OL: POST /v1/embeddings
+                        OL-->>-Em: vector[768]
+                        Em->>Em: cache.put(hash, vector)
+                        Em-->>-Orch: vector
+                    end
+                end
+
+                Orch->>+Q: UpsertBatchAsync(points)
+                Q->>QD: UPSERT puntos (vector + payload)
+                Q-->>-Orch: List<Guid> pointIds
+
+                Orch->>+St: MarkDoneAsync(questionId, pointIds)
+                St-->>-Orch: void
+            end
+        end
+    end
+
+    Orch-->>-Op: PipelineResult{processed, failed}

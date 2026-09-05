@@ -14,13 +14,14 @@ namespace Interview_Base.Services;
 
 public class InterviewService : IInterviewService
 {
-    private readonly IOllamaClient _ollama;
+    private readonly IChatClient _chat;
     private readonly IQdrantSearchClient _qdrant;
     private readonly IBehavioralQuestionProvider _behavioral;
     private readonly IInterviewSessionStore _store;
     private readonly IAuditService _audit;
     private readonly IProfileService _profiles;
     private readonly IChunkReranker _reranker;
+    private readonly IMisconductDetector _misconduct;
     private readonly IPublishEndpoint _publish;
     private readonly IConfiguration _config;
     private readonly ILogger<InterviewService> _logger;
@@ -38,24 +39,26 @@ public class InterviewService : IInterviewService
     };
 
     public InterviewService(
-        IOllamaClient ollama,
+        IChatClient chat,
         IQdrantSearchClient qdrant,
         IBehavioralQuestionProvider behavioral,
         IInterviewSessionStore store,
         IAuditService audit,
         IProfileService profiles,
         IChunkReranker reranker,
+        IMisconductDetector misconduct,
         IPublishEndpoint publish,
         IConfiguration config,
         ILogger<InterviewService> logger)
     {
-        _ollama = ollama;
+        _chat = chat;
         _qdrant = qdrant;
         _behavioral = behavioral;
         _store = store;
         _audit = audit;
         _profiles = profiles;
         _reranker = reranker;
+        _misconduct = misconduct;
         _publish = publish;
         _config = config;
         _logger = logger;
@@ -174,26 +177,31 @@ public class InterviewService : IInterviewService
             FechaCreacion = DateTime.UtcNow
         });
 
-        // Llamar a Ollama para obtener mensaje inicial del entrevistador.
-        // El kickoff "user" message es necesario para que Llama 3.1 no se vaya en modo
+        // Llamar al chat client para obtener mensaje inicial del entrevistador.
+        // El kickoff "user" message es necesario para que el LLM no se vaya en modo
         // asistente genérico. NO se persiste — solo orienta la primera generación.
         string respuestaEntrevistador;
         try
         {
-            respuestaEntrevistador = await _ollama.GenerateAsync(new OllamaRequest
+            var openerResult = await _chat.ChatAsync(new ChatRequest
             {
-                Messages = new List<OllamaChatMessage>
+                Messages = new List<ChatMessage>
                 {
                     new() { Role = "system", Content = systemPrompt },
                     new() { Role = "user", Content = "Hola, estoy listo/a para empezar la entrevista." }
-                }
+                },
+                SessionId = session.Id,
+                Stage = "opener"
             });
+            respuestaEntrevistador = openerResult.Content;
+            if (string.IsNullOrWhiteSpace(respuestaEntrevistador))
+                throw new InvalidOperationException(openerResult.Error ?? "Respuesta vacía");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error al comunicarse con Ollama");
+            _logger.LogError(ex, "Error al obtener mensaje inicial del entrevistador");
             return ApiResponseDto<InterviewSessionDto>.Fail(
-                "No se pudo conectar con el servicio de IA. Verifique que Ollama esté ejecutándose.");
+                "No se pudo conectar con el servicio de IA. Intente nuevamente en unos segundos.");
         }
 
         // Persistir respuesta del entrevistador
@@ -350,27 +358,32 @@ public class InterviewService : IInterviewService
             FechaCreacion = DateTime.UtcNow
         });
 
-        // 6) Llamar a Ollama para mensaje inicial.
-        // El kickoff "user" message es necesario: sin él, Llama 3.1 a veces colapsa al
+        // 6) Llamar al chat client para mensaje inicial.
+        // El kickoff "user" message es necesario: sin él, el LLM a veces colapsa al
         // modo asistente genérico ("¿En qué puedo ayudarte?") en vez del rol entrevistadora.
         // Este mensaje NO se persiste — solo orienta al modelo en la primera generación.
         string respuestaEntrevistador;
         try
         {
-            respuestaEntrevistador = await _ollama.GenerateAsync(new OllamaRequest
+            var openerResult = await _chat.ChatAsync(new ChatRequest
             {
-                Messages = new List<OllamaChatMessage>
+                Messages = new List<ChatMessage>
                 {
                     new() { Role = "system", Content = systemPrompt },
                     new() { Role = "user", Content = "Hola, estoy listo/a para empezar la entrevista." }
-                }
+                },
+                SessionId = session.Id,
+                Stage = "opener"
             });
+            respuestaEntrevistador = openerResult.Content;
+            if (string.IsNullOrWhiteSpace(respuestaEntrevistador))
+                throw new InvalidOperationException(openerResult.Error ?? "Respuesta vacía");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error al comunicarse con Ollama en ConfigureInterview");
+            _logger.LogError(ex, "Error al obtener mensaje inicial en ConfigureInterview");
             return ApiResponseDto<InterviewSessionDto>.Fail(
-                "No se pudo conectar con el servicio de IA. Verifique que Ollama esté ejecutándose.");
+                "No se pudo conectar con el servicio de IA. Intente nuevamente en unos segundos.");
         }
 
         await _store.AddMessageAsync(session.Id, new InterviewMessage
@@ -447,28 +460,50 @@ public class InterviewService : IInterviewService
             Timestamp = DateTime.UtcNow
         }, nameof(RespuestaRecibida));
 
-        // Construir historial para Ollama
-        var ollamaMessages = BuildOllamaMessages(session.SystemPrompt, mensajes, request.Mensaje);
+        // Construir historial para el chat client
+        var chatMessages = BuildChatMessages(session.SystemPrompt, mensajes, request.Mensaje);
+
+        // Conteo de strikes de conducta inapropiada, RECOMPUTADO en cada turno
+        // desde el historial de mensajes del candidato (incluyendo el actual).
+        // Determinístico — el detector es stateless y los strikes son consistentes
+        // entre corridas con el mismo historial.
+        var strikes = CountMisconductStrikes(mensajes, request.Mensaje);
+        if (strikes > 0)
+        {
+            _logger.LogInformation("Sesión {SessionId}: conducta inapropiada detectada (strike {Strikes}/3)",
+                sessionId, strikes);
+        }
 
         // Forzado server-side: en turnos predeterminados se anexa instrucción al FINAL
         // del system prompt principal (NO como trailing system separado — eso causa que
         // Llama 3.1 emita EOS inmediato; verificado en logs evalTokens=1, doneReason=stop).
+        // Si hay strikes activos, la instrucción de conducta tiene PRIORIDAD sobre la
+        // instrucción de turno (un usuario inapropiado en T7 técnica recibe primero
+        // el redirect/cierre, no la pregunta técnica forzada).
         var entrevistadorTurnsActuales = mensajes.Count(m => m.Rol == "entrevistador");
         var proximoTurno = entrevistadorTurnsActuales + 1;
-        var forced = BuildForcedTurnInstruction(session, proximoTurno);
+        string? forced;
+        if (strikes >= 1)
+        {
+            forced = BuildMisconductInstruction(strikes);
+        }
+        else
+        {
+            forced = BuildForcedTurnInstruction(session, proximoTurno);
+        }
         if (!string.IsNullOrEmpty(forced))
         {
-            ollamaMessages[0] = new OllamaChatMessage
+            chatMessages[0] = new ChatMessage
             {
                 Role = "system",
-                Content = ollamaMessages[0].Content
+                Content = chatMessages[0].Content
                     + "\n\n=== INSTRUCCIÓN PRIORITARIA PARA TU SIGUIENTE RESPUESTA ==="
                     + "\n(Esta nota es interna, no la cites al candidato.)\n"
                     + forced
             };
         }
 
-        // Llamar a Ollama con retry escalonado:
+        // Llamar al chat client con retry escalonado:
         //   intento 1: input completo (system con forced anexado + historial + user)
         //   intento 2: SIN forced (system limpio) — por si el forced confunde al modelo
         //   intento 3: historial recortado a últimos 6 mensajes — por si contexto se desbordó
@@ -479,28 +514,34 @@ public class InterviewService : IInterviewService
 
         for (int intento = 1; intento <= maxIntentos; intento++)
         {
-            List<OllamaChatMessage> msgs;
+            List<ChatMessage> msgs;
             if (intento == 1)
             {
-                msgs = ollamaMessages;
+                msgs = chatMessages;
             }
             else if (intento == 2)
             {
                 // System limpio sin forced
                 var systemLimpio = string.IsNullOrEmpty(forced)
-                    ? ollamaMessages[0].Content
+                    ? chatMessages[0].Content
                     : session.SystemPrompt;
-                msgs = new List<OllamaChatMessage> { new() { Role = "system", Content = systemLimpio } };
-                msgs.AddRange(ollamaMessages.Skip(1));
+                msgs = new List<ChatMessage> { new() { Role = "system", Content = systemLimpio } };
+                msgs.AddRange(chatMessages.Skip(1));
             }
             else
             {
-                msgs = RecortarHistorial(ollamaMessages, mantenerUltimos: 6);
+                msgs = RecortarHistorial(chatMessages, mantenerUltimos: 6);
             }
 
             try
             {
-                respuesta = await _ollama.GenerateAsync(new OllamaRequest { Messages = msgs });
+                var turnResult = await _chat.ChatAsync(new ChatRequest
+                {
+                    Messages = msgs,
+                    SessionId = sessionId,
+                    Stage = "turn"
+                });
+                respuesta = turnResult.Content;
                 if (!string.IsNullOrWhiteSpace(respuesta))
                 {
                     if (intento > 1)
@@ -509,13 +550,13 @@ public class InterviewService : IInterviewService
                     break;
                 }
 
-                _logger.LogWarning("Sesión {SessionId}: Ollama devolvió respuesta vacía (intento {Intento}/{Max}, msgs={Count})",
-                    sessionId, intento, maxIntentos, msgs.Count);
+                _logger.LogWarning("Sesión {SessionId}: chat client devolvió respuesta vacía (intento {Intento}/{Max}, msgs={Count}, error={Error})",
+                    sessionId, intento, maxIntentos, msgs.Count, turnResult.Error);
             }
             catch (Exception ex)
             {
                 ultimoError = ex;
-                _logger.LogWarning(ex, "Sesión {SessionId}: error en Ollama (intento {Intento}/{Max})",
+                _logger.LogWarning(ex, "Sesión {SessionId}: error en chat client (intento {Intento}/{Max})",
                     sessionId, intento, maxIntentos);
             }
         }
@@ -524,7 +565,7 @@ public class InterviewService : IInterviewService
         {
             // Limpieza: el mensaje del candidato ya está en BD pero nunca tuvo respuesta.
             // Lo borramos para que el frontend pueda reintentar sin duplicarlo.
-            _logger.LogError(ultimoError, "Sesión {SessionId}: Ollama no entregó respuesta válida tras {Max} intentos. Eliminando mensaje del candidato para permitir retry limpio.",
+            _logger.LogError(ultimoError, "Sesión {SessionId}: chat client no entregó respuesta válida tras {Max} intentos. Eliminando mensaje del candidato para permitir retry limpio.",
                 sessionId, maxIntentos);
             await _store.DeleteMessageByOrdenAsync(sessionId, ordenCandidato);
 
@@ -608,7 +649,7 @@ public class InterviewService : IInterviewService
         // Construir prompt de evaluación
         var promptEvaluacion = BuildEvaluationPrompt(session, mensajes);
 
-        // Llamar a Ollama para evaluación (con retry para JSON)
+        // Llamar al chat client para evaluación (con retry para JSON)
         InterviewEvaluationDto? evaluacion = null;
         const int maxRetries = 2;
 
@@ -617,19 +658,30 @@ public class InterviewService : IInterviewService
             string respuestaJson;
             try
             {
-                respuestaJson = await _ollama.GenerateAsync(new OllamaRequest
+                var evalResult = await _chat.ChatAsync(new ChatRequest
                 {
-                    Messages = new List<OllamaChatMessage>
+                    Messages = new List<ChatMessage>
                     {
                         new() { Role = "system", Content = "Eres un evaluador experto. Responde EXCLUSIVAMENTE con JSON válido, sin markdown ni texto adicional." },
                         new() { Role = "user", Content = promptEvaluacion }
                     },
-                    Options = new OllamaOptions { Temperature = 0.3f, MaxTokens = 2048 }
+                    Temperature = 0.3f,
+                    // Subido de 2048 a 8192: el JSON de evaluación enriquecido
+                    // (con calidadSTAR, competencias con peso, tiposDeFalla,
+                    // nivelDemostrado, roadmapMejora) excede los 2048 tokens
+                    // y se truncaba mid-JSON, haciendo fallar el parseo en
+                    // los 3 intentos y cayendo al fallback.
+                    MaxTokens = 8192,
+                    SessionId = session.Id,
+                    Stage = "evaluation"
                 });
+                respuestaJson = evalResult.Content;
+                if (string.IsNullOrWhiteSpace(respuestaJson))
+                    throw new InvalidOperationException(evalResult.Error ?? "Respuesta vacía");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al comunicarse con Ollama para evaluación (intento {Intento})", intento + 1);
+                _logger.LogError(ex, "Error al comunicarse con el chat client para evaluación (intento {Intento})", intento + 1);
                 if (intento == maxRetries)
                     return ApiResponseDto<InterviewEvaluationDto>.Fail(
                         "Error al comunicarse con el servicio de IA para la evaluación.");
@@ -639,7 +691,7 @@ public class InterviewService : IInterviewService
             evaluacion = TryParseEvaluation(respuestaJson);
             if (evaluacion is not null) break;
 
-            _logger.LogWarning("Intento {Intento}: Ollama no devolvió JSON válido para evaluación", intento + 1);
+            _logger.LogWarning("Intento {Intento}: chat client no devolvió JSON válido para evaluación", intento + 1);
         }
 
         evaluacion ??= BuildFallbackEvaluation();
@@ -980,7 +1032,64 @@ public class InterviewService : IInterviewService
     {
         7, 8, 9, 10, 11
     };
-    private const int TurnoCierreObligatorio = 12;
+    // Subido de 12 a 14 para acomodar la nueva FASE 4 — PREGUNTAS DEL CANDIDATO
+    // del prompt enriquecido (1-2 turnos antes del cierre).
+    private const int TurnoCierreObligatorio = 14;
+
+    // Cuenta strikes de conducta inapropiada recomputando sobre el historial del
+    // candidato + el mensaje entrante. Determinístico: el detector es stateless,
+    // así que el mismo historial siempre produce el mismo conteo.
+    private int CountMisconductStrikes(IReadOnlyList<InterviewMessage> historial, string mensajeActual)
+    {
+        var candidatos = historial
+            .Where(m => m.Rol == "candidato")
+            .OrderBy(m => m.Orden)
+            .Select(m => m.Contenido)
+            .Append(mensajeActual)
+            .ToList();
+
+        int strikes = 0;
+        string? previo = null;
+        foreach (var msg in candidatos)
+        {
+            var verdict = _misconduct.Analyze(msg, previo);
+            if (verdict.IsInappropriate) strikes++;
+            previo = msg;
+        }
+        return strikes;
+    }
+
+    // Instrucción forzada que reemplaza la de turno cuando hay strikes.
+    // Etapas alineadas con la sección "CONDUCTA INAPROPIADA" del system prompt.
+    private static string BuildMisconductInstruction(int strikes)
+    {
+        return strikes switch
+        {
+            1 =>
+                "El candidato envió un mensaje INAPROPIADO (1ª vez en esta entrevista). " +
+                "Aplica la 1ª etapa: responde con calma, dale el beneficio de la duda, " +
+                "redirige con algo como \"entiendo que las entrevistas pueden ser tensas, " +
+                "te pido que mantengamos un tono profesional para poder seguir\" y luego " +
+                "repite tu última pregunta como si nada y continúa la entrevista. " +
+                "NO menciones strikes ni etapas al candidato. NO cierres la entrevista todavía.",
+
+            2 =>
+                "El candidato volvió a ser INAPROPIADO (2ª vez en esta entrevista). " +
+                "Aplica la 2ª etapa: cambia el tono a preocupación genuina (NO regaño). " +
+                "Pregunta directo y empático, algo equivalente a \"noto que algo no anda bien. " +
+                "¿Estás bien? ¿Te encuentras en condiciones de continuar la entrevista, o " +
+                "prefieres que la dejemos aquí?\". Esto es explícitamente su última " +
+                "oportunidad. NO cierres todavía — espera su respuesta.",
+
+            _ =>
+                "El candidato fue INAPROPIADO por 3ª vez en esta entrevista. " +
+                "CIERRA la entrevista AHORA con dignidad y brevedad. Responde algo como " +
+                "\"entiendo. Vamos a cerrar la entrevista aquí. Te deseo lo mejor\". " +
+                "NO moralices, NO expliques las razones del cierre, NO des una clase de " +
+                "comportamiento. Después EN UNA NUEVA LÍNEA al final escribe el token: " +
+                "[FIN_ENTREVISTA]"
+        };
+    }
 
     private static string? BuildForcedTurnInstruction(InterviewSession session, int proximoTurno)
     {
@@ -1021,14 +1130,14 @@ public class InterviewService : IInterviewService
     }
 
     // Para retry de último recurso: conserva el system principal + últimos N turnos
-    // de conversación. Útil si Ollama colapsa por contexto desbordado.
-    private static List<OllamaChatMessage> RecortarHistorial(List<OllamaChatMessage> originales, int mantenerUltimos)
+    // de conversación. Útil si el LLM colapsa por contexto desbordado.
+    private static List<ChatMessage> RecortarHistorial(List<ChatMessage> originales, int mantenerUltimos)
     {
         // El primer system es el prompt principal — siempre se conserva
         var systemPrincipal = originales.FirstOrDefault(m => m.Role == "system");
         var conversacion = originales.Where(m => m.Role != "system").ToList();
         var ultimos = conversacion.TakeLast(mantenerUltimos).ToList();
-        var resultado = new List<OllamaChatMessage>();
+        var resultado = new List<ChatMessage>();
         if (systemPrincipal is not null) resultado.Add(systemPrincipal);
         resultado.AddRange(ultimos);
         return resultado;
@@ -1084,10 +1193,10 @@ public class InterviewService : IInterviewService
         }
     }
 
-    private static List<OllamaChatMessage> BuildOllamaMessages(
+    private static List<ChatMessage> BuildChatMessages(
         string systemPrompt, List<InterviewMessage> historial, string mensajeActual)
     {
-        var messages = new List<OllamaChatMessage>
+        var messages = new List<ChatMessage>
         {
             new() { Role = "system", Content = systemPrompt }
         };
@@ -1095,11 +1204,11 @@ public class InterviewService : IInterviewService
         foreach (var msg in historial.Where(m => m.Rol != "system").OrderBy(m => m.Orden))
         {
             var role = msg.Rol == "entrevistador" ? "assistant" : "user";
-            messages.Add(new OllamaChatMessage { Role = role, Content = msg.Contenido });
+            messages.Add(new ChatMessage { Role = role, Content = msg.Contenido });
         }
 
         // Agregar el mensaje actual del candidato
-        messages.Add(new OllamaChatMessage { Role = "user", Content = mensajeActual });
+        messages.Add(new ChatMessage { Role = "user", Content = mensajeActual });
 
         return messages;
     }
@@ -1132,7 +1241,7 @@ public class InterviewService : IInterviewService
             Competencias = new List<CompetenciaEvaluadaDto>(),
             ResumenGeneral = "No se pudo generar la evaluación automática. Revise la entrevista manualmente.",
             Fortalezas = new List<string>(),
-            AreasDeMejora = new List<string>(),
+            AreasDeMejora = new List<AreaDeMejoraDto>(),
             Recomendacion = "Con reservas"
         };
     }

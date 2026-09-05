@@ -1,0 +1,58 @@
+---
+title: RAG — Parte 1 / Lectura, limpieza y chunking
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor Op as Operador
+    participant Orch as :RagPipelineOrchestrator
+    participant Rd as :ScrapedDataReader
+    participant Cl as :HtmlTextCleaner
+    participant Ch as :ChunkingService
+    participant St as :ProcessingStatusRepository
+
+    Op->>+Orch: docker compose --profile pipeline up rag-worker
+
+    loop por cada lote pendiente
+        Orch->>+Rd: GetPendingBatchAsync(size=50)
+        Rd-->>-Orch: List<ScrapedQuestion>
+
+        loop por cada pregunta del lote
+            Orch->>+St: MarkProcessingAsync(questionId)
+            St-->>-Orch: void
+
+            Orch->>+Cl: Clean(rawHtml)
+            Cl->>Cl: strip HTML tags
+            Cl->>Cl: TextNormalizer.Normalize()
+            Cl->>Cl: LanguageDetector.Detect()
+
+            alt idioma ∉ {es, en}
+                Cl-->>Orch: null
+                Orch->>St: MarkFailedAsync(idioma_no_soportado)
+            else idioma válido
+                Cl-->>-Orch: textoLimpio
+
+                Orch->>+Ch: Chunk(text, contentType)
+                alt es Q&A
+                    Ch->>Ch: InterviewQuestionChunker<br/>(pregunta + respuesta = 1 bloque)
+                else documento largo
+                    Ch->>Ch: RecursiveTextChunker<br/>(~750 tokens, respeta párrafos)
+                end
+                Ch-->>-Orch: List<Chunk>
+
+                Note over Orch: Continúa en Parte 2:<br/>embeddings + indexado en Qdrant
+            end
+        end
+    end
+
+    Orch-->>-Op: PipelineResult

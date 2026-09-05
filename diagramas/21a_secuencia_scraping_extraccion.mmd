@@ -1,0 +1,45 @@
+---
+title: Scraping — Parte 1 / Extracción HTTP
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor Op as Operador
+    participant W as :ScrapingWorker
+    participant O as :ScrapingOrchestrator
+    participant S as :ConcreteScraper<br/>(extends BaseScraper)
+    participant H as «ext»<br/>Sitio web
+
+    Op->>+W: docker compose --profile pipeline up scraping-worker
+    W->>+O: RunAllScrapersAsync(ct)
+
+    loop por cada scraper habilitado
+        O->>+S: ScrapeAsync(ct)
+
+        loop por página (hasta MaxPages)
+            S->>S: rotar User-Agent
+            S->>S: delay aleatorio 2-5 s
+            S->>+H: HTTP GET (Polly retry x3)
+            H-->>-S: HTML
+
+            S->>S: parse con HtmlAgilityPack
+            S->>S: extraer items (preg / doc)
+            S->>S: detectar idioma (es / en)
+        end
+
+        S-->>-O: List<ScrapedItem> + estadísticas
+    end
+
+    Note over O: Continúa en Parte 2:<br/>clasificación, dedup y persistencia
+    O-->>-W: result
+    W-->>-Op: exit 0

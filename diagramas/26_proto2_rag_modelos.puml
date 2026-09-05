@@ -1,0 +1,179 @@
+@startuml
+!theme plain
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<entity>>   #F0C8E0
+    BorderColor<<entity>>       #8E4A78
+    BackgroundColor<<dto>>      #E0D4FF
+    BorderColor<<dto>>          #6244B0
+    BackgroundColor<<enum>>     #FFE4B3
+    BorderColor<<enum>>         #B97A1A
+    BackgroundColor<<const>>    #F0D6D6
+    BorderColor<<const>>        #A04848
+}
+
+title Diagrama de Clases — Prototipo II: Modelos de dominio del RAG
+
+' ─────────────── Entidades EF Core ───────────────
+package "Entidades de dominio (EF Core)" #FAFAFA {
+    class ProcessingStatus <<entity>> {
+        + Id : int
+        + ScrapedQuestionId : int {unique}
+        + State : ProcessingState
+        + ChunksGenerated : int
+        + EmbeddingModel : string?
+        + QdrantCollectionName : string?
+        + QdrantPointIds : string?
+        + ProcessedAt : DateTime?
+        + ErrorMessage : string?
+        + RetryCount : int
+        + CreatedAt : DateTime
+        + UpdatedAt : DateTime?
+    }
+}
+
+' ─────────────── DTOs internos del pipeline ───────────────
+package "DTOs del pipeline" #FAFAFA {
+
+    class CleanedDocument <<dto>> {
+        + OriginalId : int
+        + CleanedText : string
+        + DetectedLanguage : string
+        + Confidence : float
+        + WordCount : int
+    }
+
+    class TextChunk <<dto>> {
+        + ChunkId : Guid
+        + ParentId : int
+        + ChunkIndex : int
+        + Text : string
+        + TokenCount : int
+        + Type : ChunkType
+        --
+        + Payload : Dictionary<string, object>
+    }
+
+    class EmbeddedChunk <<dto>> {
+        + ChunkId : Guid
+        + Vector : float[]
+        + Dimensions : int = 768
+        + EmbeddingModel : string
+        + Payload : Dictionary<string, object>
+    }
+
+    class PipelineResult <<dto>> {
+        + ProcessedCount : int
+        + FailedCount : int
+        + SkippedCount : int
+        + TotalChunks : int
+        + TotalVectors : int
+        + Duration : TimeSpan
+    }
+}
+
+' ─────────────── DTOs de Retrieval ───────────────
+package "DTOs de Retrieval (consumido por Interview_TT)" #FAFAFA {
+
+    class RetrievalQuery <<dto>> {
+        + QueryText : string
+        + Category : string?
+        + Technology : List<string>?
+        + Difficulty : string?
+        + Language : string?
+        + TopK : int = 10
+        + PoolMultiplier : int = 4
+    }
+
+    class RetrievalResult <<dto>> {
+        + Hits : List<RetrievalHit>
+        + TotalCandidates : int
+        + RerankerUsed : bool
+        + Duration : TimeSpan
+    }
+
+    class RetrievalHit <<dto>> {
+        + ChunkId : Guid
+        + Score : float
+        + Text : string
+        + Payload : Dictionary<string, object>
+    }
+}
+
+' ─────────────── Enumeraciones ───────────────
+package "Enumeraciones" #FAFAFA {
+    enum ProcessingState <<enum>> {
+        Pending = 0
+        Processing = 1
+        Done = 2
+        Failed = 3
+    }
+
+    enum ChunkType <<enum>> {
+        QuestionAnswer
+        DocumentParagraph
+        DocumentSection
+        CodeBlock
+    }
+
+    enum EmbeddingModel <<enum>> {
+        NomicEmbedText
+        BgeSmallEnV15
+        AllMiniLmL6V2
+    }
+}
+
+' ─────────────── Constantes RAG ───────────────
+class RagConstants <<const>> {
+    + {static} CollectionName : string = "interview_questions"
+    + {static} EmbeddingDims : int = 768
+    + {static} DefaultMaxChunkTokens : int = 750
+    + {static} DefaultMinChunkTokens : int = 50
+    + {static} DefaultBatchSize : int = 50
+    + {static} DefaultTopK : int = 10
+    + {static} DefaultPoolMultiplier : int = 4
+}
+
+' ─────────────── Layout ───────────────
+ProcessingStatus -[hidden]down- ProcessingState
+CleanedDocument -[hidden]down- RetrievalQuery
+ProcessingState -[hidden]right- ChunkType
+ChunkType -[hidden]right- EmbeddingModel
+
+' ─────────────── Relaciones ───────────────
+TextChunk "1" --> "1" ChunkType
+TextChunk "*" --> "1" EmbeddedChunk : se transforma en
+ProcessingStatus "1" --> "1" ProcessingState
+ProcessingStatus "0..1" --> "1" EmbeddingModel : usado
+
+RetrievalResult "1" --> "*" RetrievalHit
+
+note right of ProcessingStatus
+  Fila única por pregunta.
+  QdrantPointIds = JSON
+  con los UUIDs asignados
+  por Qdrant a sus chunks.
+end note
+
+note bottom of EmbeddedChunk
+  Vector denso de 768 dims
+  generado por nomic-embed-text.
+  Se persiste como punto en Qdrant.
+end note
+
+note right of RagConstants
+  Valores de referencia.
+  Sobrescribibles vía
+  appsettings.json /
+  RagPipelineSettings.
+end note
+
+@enduml

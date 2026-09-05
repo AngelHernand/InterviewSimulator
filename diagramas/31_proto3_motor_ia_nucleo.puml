@@ -1,0 +1,319 @@
+@startuml
+!theme plain
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 80
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<controller>>   #D1E0F5
+    BorderColor<<controller>>       #3A6FB0
+    BackgroundColor<<orchestrator>> #C6E2C6
+    BorderColor<<orchestrator>>     #4F8F4F
+    BackgroundColor<<retrieval>>    #C9E4DC
+    BorderColor<<retrieval>>        #3E8275
+    BackgroundColor<<reranker>>     #FFE4B3
+    BorderColor<<reranker>>         #B97A1A
+    BackgroundColor<<provider>>     #D1E0F5
+    BorderColor<<provider>>         #3A6FB0
+    BackgroundColor<<state>>        #E5D4F0
+    BorderColor<<state>>            #6F4A8C
+    BackgroundColor<<chat>>         #FFE4B3
+    BorderColor<<chat>>             #B97A1A
+    BackgroundColor<<service>>      #D1E0F5
+    BorderColor<<service>>          #3A6FB0
+    BackgroundColor<<seeder>>       #C6E2C6
+    BorderColor<<seeder>>           #4F8F4F
+    BackgroundColor<<repository>>   #D1E0F5
+    BorderColor<<repository>>       #3A6FB0
+    BackgroundColor<<dbcontext>>    #E5D4F0
+    BorderColor<<dbcontext>>        #6F4A8C
+    BackgroundColor<<interface>>    #FFF6BF
+    BorderColor<<interface>>        #B5A100
+    BackgroundColor<<fallback>>     #F0D6D6
+    BorderColor<<fallback>>         #A04848
+}
+
+title Diagrama de Clases — Prototipo III: Núcleo del Motor de IA
+
+' ─────────────── Capa de Presentación ───────────────
+package "Capa de Presentación (Controllers)" #FAFAFA {
+    class InterviewController <<controller>> {
+        - _interviewService : IInterviewService
+        ..
+        + StartAsync(dto) : Task<ApiResponseDto>
+        + ConfigureAsync(dto) : Task<ApiResponseDto>
+        + SendMessageAsync(id, dto) : Task<ApiResponseDto>
+        + EndAsync(id) : Task<ApiResponseDto>
+        + GetSessionAsync(id) : Task<ApiResponseDto>
+        + GetUserSessionsAsync(...) : Task<ApiResponseDto>
+    }
+
+    class ProfilesController <<controller>> {
+        - _profileService : IProfileService
+        ..
+        + GetAllAsync() : Task<ApiResponseDto>
+        + GetByIdAsync(id) : Task<ApiResponseDto>
+        + GetAreasAsync() : Task<ApiResponseDto>
+    }
+
+    class TechnologiesController <<controller>> {
+        - _techService : ITechnologyService
+        ..
+        + GetAllAsync() : Task<ApiResponseDto>
+        + GetScrapingStatusAsync() : Task<ApiResponseDto>
+    }
+}
+
+' ─────────────── Capa de Servicios — Núcleo orquestador ───────────────
+package "Capa de Servicios" #FAFAFA {
+    interface IInterviewService <<interface>> {
+        + StartInterviewAsync(...) : Task
+        + ConfigureInterviewAsync(...) : Task
+        + SendMessageAsync(...) : Task
+        + EndInterviewAsync(id) : Task
+        + GetSessionAsync(id) : Task
+        + GetUserSessionsAsync(...) : Task
+    }
+
+    class InterviewService <<orchestrator>> {
+        - _qdrant : IQdrantSearchClient
+        - _reranker : IChunkReranker
+        - _behavioral : IBehavioralQuestionProvider
+        - _sessionStore : IInterviewSessionStore
+        - _ollama : IOllamaClient
+        - _context : UsersDbContext
+        - _publisher : IPublishEndpoint
+        - _settings : IConfiguration
+        ..
+        + ConfigureInterviewAsync(...) : Task
+        + SendMessageAsync(...) : Task
+        + EndInterviewAsync(id) : Task
+        - BuildSystemPromptForProfile(...) : string
+        - AppendForcedInstruction(prompt, turn) : string
+        - DetectClosure(text) : bool
+        - LooksLikeFarewell(text) : bool
+        - PublishSafeAsync<T>(evt) : Task
+    }
+}
+
+' ─────────────── Capa del Motor de IA ───────────────
+package "Capa del Motor de IA" #FAFAFA {
+    interface IQdrantSearchClient <<interface>> {
+        + ScrollAsync(filters, limit) : Task<List<Chunk>>
+    }
+
+    interface IChunkReranker <<interface>> {
+        + Enabled : bool
+        + RerankAsync(candidates, topK) : Task<List<Chunk>>
+    }
+
+    interface IBehavioralQuestionProvider <<interface>> {
+        + GetStratifiedSampleAsync(n) : Task<List<BehavioralQuestionContext>>
+    }
+
+    interface IInterviewSessionStore <<interface>> {
+        + GetState(sessionId) : InterviewState
+        + UpdateState(sessionId, state) : void
+        + MarkFinalized(sessionId) : void
+    }
+
+    interface IOllamaClient <<interface>> {
+        + ChatAsync(messages, options) : Task<OllamaChatResponse>
+        + IsAvailableAsync() : Task<bool>
+    }
+
+    class QdrantSearchClient <<retrieval>> {
+        - _httpClient : HttpClient
+        - _settings : QdrantSettings
+        ..
+        + ScrollAsync(filters, limit) : Task<List<Chunk>>
+        - BuildFilter(techs[], category) : QdrantFilter
+    }
+
+    class LlmReranker <<reranker>> {
+        - _ollama : IOllamaClient
+        - _enabled : bool
+        - _poolMultiplier : int
+        - _maxChunkChars : int
+        ..
+        + Enabled : bool
+        + RerankAsync(...) : Task<List<Chunk>>
+        - BuildRerankPrompt(...) : string
+        - ParseJsonIndices(response) : List<int>
+    }
+
+    class BehavioralQuestionProvider <<provider>> {
+        - _context : UsersDbContext
+        ..
+        + GetStratifiedSampleAsync(n) : Task<List<BehavioralQuestionContext>>
+        - GroupByCategory(qs) : Dictionary
+    }
+
+    class InterviewSessionStore <<state>> {
+        - _cache : ConcurrentDictionary<Guid, InterviewState>
+        ..
+        + GetState(id) : InterviewState
+        + UpdateState(id, state) : void
+        + MarkFinalized(id) : void
+    }
+
+    class OllamaClient <<chat>> {
+        - _httpClient : HttpClient
+        - _settings : OllamaSettings
+        - _logger : ILogger
+        ..
+        + ChatAsync(messages, options) : Task<OllamaChatResponse>
+        + IsAvailableAsync() : Task<bool>
+        - SendWithRetryAsync(req, attempts=3) : Task
+    }
+}
+
+' ─────────────── Capa de Catálogo IT ───────────────
+package "Capa de Catálogo IT" #FAFAFA {
+    interface IProfileService <<interface>> {
+        + GetAllAsync() : Task<List<ITProfileListDto>>
+        + GetByIdAsync(id) : Task<ITProfileDetailDto>
+        + GetAreasAsync() : Task<List<ITAreaDto>>
+    }
+
+    interface ITechnologyService <<interface>> {
+        + GetAllAsync() : Task<List<TechnologyStatusDto>>
+        + GetScrapingStatusAsync() : Task<List<TechnologyStatusDto>>
+    }
+
+    class ProfileService <<service>> {
+        - _context : UsersDbContext
+        ..
+        + GetAllAsync() : Task<List<ITProfileListDto>>
+        + GetByIdAsync(id) : Task<ITProfileDetailDto>
+        + GetAreasAsync() : Task<List<ITAreaDto>>
+    }
+
+    class TechnologyService <<service>> {
+        - _users : UsersDbContext
+        - _scraping : ScrapingReadDbContext
+        ..
+        + GetAllAsync() : Task<List<TechnologyStatusDto>>
+        + GetScrapingStatusAsync() : Task<List<TechnologyStatusDto>>
+    }
+
+    class ITProfileSeederHostedService <<seeder>> {
+        - _scopeFactory : IServiceScopeFactory
+        ..
+        # ExecuteAsync(ct) : Task
+        - SeedAreasAsync(ctx) : Task
+        - SeedProfilesAsync(ctx) : Task
+        - SeedTechnologiesAsync(ctx) : Task
+        - SeedLevelsAndCertsAsync(ctx) : Task
+    }
+}
+
+' ─────────────── Capa de Datos ───────────────
+package "Capa de Datos" #FAFAFA {
+    class UsersDbContext <<dbcontext>> {
+        + Usuarios : DbSet
+        + InterviewSessions : DbSet
+        + InterviewMessages : DbSet
+        + InterviewSessionTechnologies : DbSet
+        + ITAreas : DbSet
+        + ITProfiles : DbSet
+        + Technologies : DbSet
+        + ProfileTechnologies : DbSet
+        + ProfileLevels : DbSet
+        + ProfileCertifications : DbSet
+        + BehavioralQuestions : DbSet
+    }
+
+    class ScrapingReadDbContext <<dbcontext>> {
+        + ScrapedQuestions : DbSet (readonly)
+        .. (apunta a InterviewSimulator) ..
+    }
+}
+
+' ─────────────── Mensajería ───────────────
+package "Mensajería" #FAFAFA {
+    class NullPublishEndpoint <<fallback>> {
+        + Publish<T>(evt, ct) : Task
+        .. registrado cuando
+        RabbitMQ no responde ..
+    }
+}
+
+' ─────────────── Layout 2 filas (anchor classes) ───────────────
+TechnologiesController -[hidden]down- ProfileService
+InterviewService       -[hidden]down- UsersDbContext
+OllamaClient           -[hidden]down- NullPublishEndpoint
+ITProfileSeederHostedService -[hidden]right- UsersDbContext
+ScrapingReadDbContext  -[hidden]right- NullPublishEndpoint
+
+' ─────────────── Compactar Motor IA: 2 filas internas ───────────────
+' Fila A (interfaces):  IQdrantSearch | IChunkReranker | IBehavioralProvider | IInterviewSessionStore | IOllamaClient
+' Fila B (impls):       QdrantSearch  | LlmReranker    | BehavioralProvider  | InterviewSessionStore  | OllamaClient
+IQdrantSearchClient -[hidden]right- IChunkReranker
+IChunkReranker -[hidden]right- IBehavioralQuestionProvider
+IBehavioralQuestionProvider -[hidden]right- IInterviewSessionStore
+IInterviewSessionStore -[hidden]right- IOllamaClient
+QdrantSearchClient -[hidden]right- LlmReranker
+LlmReranker -[hidden]right- BehavioralQuestionProvider
+BehavioralQuestionProvider -[hidden]right- InterviewSessionStore
+InterviewSessionStore -[hidden]right- OllamaClient
+IQdrantSearchClient -[hidden]down- QdrantSearchClient
+IChunkReranker -[hidden]down- LlmReranker
+IBehavioralQuestionProvider -[hidden]down- BehavioralQuestionProvider
+IInterviewSessionStore -[hidden]down- InterviewSessionStore
+IOllamaClient -[hidden]down- OllamaClient
+
+' ─────────────── Relaciones ───────────────
+InterviewController --> IInterviewService : usa
+ProfilesController --> IProfileService : usa
+TechnologiesController --> ITechnologyService : usa
+
+InterviewService ..|> IInterviewService
+InterviewService --> IQdrantSearchClient : recupera
+InterviewService --> IChunkReranker : reordena
+InterviewService --> IBehavioralQuestionProvider : muestrea
+InterviewService --> IInterviewSessionStore : estado
+InterviewService --> IOllamaClient : chat
+InterviewService --> UsersDbContext : persiste
+InterviewService ..> NullPublishEndpoint : fallback
+
+QdrantSearchClient ..|> IQdrantSearchClient
+LlmReranker ..|> IChunkReranker
+LlmReranker --> IOllamaClient : temp=0.0
+BehavioralQuestionProvider ..|> IBehavioralQuestionProvider
+BehavioralQuestionProvider --> UsersDbContext
+InterviewSessionStore ..|> IInterviewSessionStore
+OllamaClient ..|> IOllamaClient
+
+ProfileService ..|> IProfileService
+ProfileService --> UsersDbContext
+TechnologyService ..|> ITechnologyService
+TechnologyService --> UsersDbContext
+TechnologyService --> ScrapingReadDbContext
+
+ITProfileSeederHostedService --> UsersDbContext : seed inicial
+
+note right of InterviewService
+  Servicio orquestador.
+  Coordina los 5 componentes
+  del motor de IA por turno.
+end note
+
+note bottom of LlmReranker
+  Reutiliza el mismo OllamaClient
+  pero con temp=0.0 y prompt
+  determinista de reordenamiento.
+end note
+
+note bottom of NullPublishEndpoint
+  Sustituye a IPublishEndpoint
+  si RabbitMQ no arranca.
+  No rompe el flujo de entrevista.
+end note
+
+@enduml

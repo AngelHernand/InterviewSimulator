@@ -1,0 +1,54 @@
+---
+title: RAG — Parte 2 / Embeddings e indexado en Qdrant
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    participant Orch as :RagPipelineOrchestrator
+    participant En as :ChunkMetadataEnricher
+    participant Em as :OpenAIEmbeddingService<br/>(+ EmbeddingCache)
+    participant OL as «svc»<br/>Ollama<br/>nomic-embed-text
+    participant Q as :QdrantVectorStoreService
+    participant QD as «DB»<br/>Qdrant<br/>interview_questions
+    participant St as :ProcessingStatusRepository
+
+    Note over Orch: Recibe List<Chunk><br/>desde la Parte 1
+
+    Orch->>+Q: EnsureCollectionAsync(768, Cosine)
+    Q->>QD: CREATE COLLECTION (si no existe)
+    Q-->>-Orch: ok
+
+    loop por cada chunk
+        Orch->>+En: Enrich(chunk)
+        En-->>-Orch: chunk + payload<br/>(cat, tech, diff, lang, url)
+
+        alt cache hit
+            Orch->>+Em: GetCached(hash)
+            Em-->>-Orch: vector[768]
+        else cache miss
+            Orch->>+Em: EmbedAsync(text)
+            Em->>+OL: POST /v1/embeddings
+            OL-->>-Em: vector[768]
+            Em->>Em: cache.put(hash, vector)
+            Em-->>-Orch: vector[768]
+        end
+    end
+
+    Orch->>+Q: UpsertBatchAsync(points)
+    Q->>QD: UPSERT puntos<br/>(vector + payload)
+    Q-->>-Orch: List<Guid> pointIds
+
+    Orch->>+St: MarkDoneAsync(questionId, pointIds)
+    St-->>-Orch: void
+
+    Note over Orch: Lote procesado.<br/>Continúa con el siguiente.

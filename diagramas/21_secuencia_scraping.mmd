@@ -1,0 +1,68 @@
+---
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 15px
+  sequence:
+    actorMargin: 60
+    boxMargin: 14
+    messageMargin: 40
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor Op as Operador
+    participant W as :ScrapingWorker
+    participant O as :ScrapingOrchestrator
+    participant S as :ConcreteScraper<br/>(extends BaseScraper)
+    participant C as :ContentClassifier
+    participant R as :ScrapedDataRepository
+    participant CR as :CatalogReconciler
+    participant DB as «DB»<br/>InterviewSimulator
+
+    Op->>+W: docker compose --profile pipeline up scraping-worker
+    W->>+O: RunAllScrapersAsync(ct)
+
+    loop por cada scraper habilitado en EnabledScrapers
+        O->>+S: ScrapeAsync(ct)
+        S->>S: rotar User-Agent + delay 2-5s
+
+        loop por página (hasta MaxPages)
+            S->>S: HTTP GET (Polly retry x3)
+            S->>S: parse HTML (HtmlAgilityPack)
+
+            loop por item extraído
+                S->>+C: Classify(text)
+                C-->>-S: {category, technology, difficulty}
+
+                S->>S: SHA-256(textNormalizado)
+
+                alt hash ya existe
+                    S->>+R: MarkDuplicateAsync(hash, originalId)
+                    R->>DB: UPDATE IsDuplicate=1, DuplicateOfId=...
+                    R-->>-S: void
+                else hash nuevo
+                    S->>+R: AddQuestionAsync(item)
+                    R->>DB: INSERT INTO ScrapedQuestions
+                    R-->>-S: newId
+                end
+            end
+        end
+
+        S-->>-O: ScrapeResult{found, new, errors}
+        O->>+R: InsertJobAsync(sourceId, result)
+        R->>DB: INSERT INTO ScrapingJobs
+        R-->>-O: jobId
+    end
+
+    opt CatalogReconciliation.UpdateCatalogAfterScraping = true
+        O->>+CR: ReconcileAsync(seenTechnologies)
+        CR->>DB: UPDATE UsersDB.Technologies<br/>SET IsScraped=1, LastScrapedAt=NOW
+        CR-->>-O: count
+    end
+
+    O-->>-W: OrchestratorResult{totalNew, totalDuplicates}
+    W->>W: StopApplication()
+    W-->>-Op: exit 0

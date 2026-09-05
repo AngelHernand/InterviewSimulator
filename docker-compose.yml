@@ -226,6 +226,9 @@ services:
       Ollama__BaseUrl: "http://ollama:11434"
       Ollama__Model: "${OLLAMA_CHAT_MODEL:-llama3.1:8b}"
       Ollama__NumCtx: "${OLLAMA_NUM_CTX:-16384}"
+      # Claude (oráculo de respuesta visible) — la key se inyecta desde .env y
+      # NUNCA aparece en los logs del compose ni en el repo.
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
       Qdrant__BaseUrl: "http://qdrant:6333"
       Qdrant__CollectionName: "interview_questions"
       RabbitMq__Host: "rabbitmq"
@@ -233,6 +236,10 @@ services:
       RabbitMq__Username: "${RABBITMQ_USER:-guest}"
       RabbitMq__Password: "${RABBITMQ_PASSWORD:-guest}"
       RabbitMq__VirtualHost: "${RABBITMQ_VHOST:-/}"
+    volumes:
+      # Persistencia de los JSONL del shadow logger (uno por sesión). Bind
+      # mount para que los archivos sigan accesibles si se recrea el contenedor.
+      - ./logs:/app/logs
     ports:
       - "${INTERVIEW_API_PORT:-5240}:8080"
     healthcheck:

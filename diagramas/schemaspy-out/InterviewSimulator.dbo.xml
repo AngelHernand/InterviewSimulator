@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<database name="InterviewSimulator" schema="dbo" type="Microsoft SQL Server - 16.00.4245">
+   <tables>
+      <table catalog="InterviewSimulator" name="ProcessingStatuses" numRows="4764" remarks="" schema="dbo" type="TABLE">
+         <column autoUpdated="true" defaultValue="null" digits="0" id="0" name="Id" nullable="false" remarks="" size="4" type="int identity" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="ScrapedQuestionId" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="State" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="((0))" digits="0" id="3" name="ChunksGenerated" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="EmbeddingModel" nullable="true" remarks="" size="200" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="QdrantCollectionName" nullable="true" remarks="" size="200" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="QdrantPointIds" nullable="true" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="7" name="ProcessedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="ErrorMessage" nullable="true" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="((0))" digits="0" id="9" name="RetryCount" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="(getutcdate())" digits="7" id="10" name="CreatedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="11" name="UpdatedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <primaryKey column="Id" sequenceNumberInPK="1"/>
+         <index name="PK__Processi__3214EC07A751B1B4" unique="true">
+            <column ascending="true" name="Id"/>
+         </index>
+         <index name="IX_ProcessingStatuses_ScrapedQuestionId" unique="true">
+            <column ascending="true" name="ScrapedQuestionId"/>
+         </index>
+         <index name="IX_ProcessingStatuses_State" unique="false">
+            <column ascending="true" name="State"/>
+         </index>
+      </table>
+      <table catalog="InterviewSimulator" name="ScrapedDocuments" numRows="34058" remarks="" schema="dbo" type="TABLE">
+         <column autoUpdated="true" defaultValue="null" digits="0" id="0" name="Id" nullable="false" remarks="" size="4" type="int identity" typeCode="4">
+            <child catalog="InterviewSimulator" column="DuplicateOfId" foreignKey="FK_ScrapedDocuments_ScrapedDocuments_DuplicateOfId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedDocuments"/>
+            <child catalog="InterviewSimulator" column="ParentDocumentId" foreignKey="FK_ScrapedDocuments_ScrapedDocuments_ParentDocumentId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedDocuments"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="SourceId" nullable="false" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapedDocuments_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedSources"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="Title" nullable="false" remarks="" size="1000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="Content" nullable="false" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="ContentNormalized" nullable="false" remarks="" size="1000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="Category" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="Subcategory" nullable="true" remarks="" size="400" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="Tags" nullable="true" remarks="" size="2000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="SourceUrl" nullable="false" remarks="" size="2000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="SourceSite" nullable="false" remarks="" size="400" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="(N'en')" digits="0" id="10" name="Language" nullable="false" remarks="" size="20" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="11" name="ContentType" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="Difficulty" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="13" name="Technology" nullable="true" remarks="" size="200" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="14" name="WordCount" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="15" name="ChunkIndex" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="16" name="ParentDocumentId" nullable="true" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapedDocuments_ScrapedDocuments_ParentDocumentId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedDocuments"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="17" name="HashFingerprint" nullable="false" remarks="" size="128" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="18" name="IsActive" nullable="false" remarks="" size="1" type="bit" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="19" name="IsDuplicate" nullable="false" remarks="" size="1" type="bit" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="20" name="DuplicateOfId" nullable="true" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapedDocuments_ScrapedDocuments_DuplicateOfId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedDocuments"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="21" name="ClassificationConfidence" nullable="false" remarks="" size="8" type="float" typeCode="8"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="22" name="ScrapedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="23" name="CreatedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="24" name="UpdatedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <primaryKey column="Id" sequenceNumberInPK="1"/>
+         <index name="PK_ScrapedDocuments" unique="true">
+            <column ascending="true" name="Id"/>
+         </index>
+         <index name="IX_ScrapedDocuments_Category" unique="false">
+            <column ascending="true" name="Category"/>
+         </index>
+         <index name="IX_ScrapedDocuments_Category_Tech_Lang" unique="false">
+            <column ascending="true" name="Category"/>
+            <column ascending="true" name="Technology"/>
+            <column ascending="true" name="Language"/>
+         </index>
+         <index name="IX_ScrapedDocuments_ContentType" unique="false">
+            <column ascending="true" name="ContentType"/>
+         </index>
+         <index name="IX_ScrapedDocuments_Difficulty" unique="false">
+            <column ascending="true" name="Difficulty"/>
+         </index>
+         <index name="IX_ScrapedDocuments_DuplicateOfId" unique="false">
+            <column ascending="true" name="DuplicateOfId"/>
+         </index>
+         <index name="IX_ScrapedDocuments_HashFingerprint" unique="true">
+            <column ascending="true" name="HashFingerprint"/>
+         </index>
+         <index name="IX_ScrapedDocuments_Language" unique="false">
+            <column ascending="true" name="Language"/>
+         </index>
+         <index name="IX_ScrapedDocuments_ParentDocumentId" unique="false">
+            <column ascending="true" name="ParentDocumentId"/>
+         </index>
+         <index name="IX_ScrapedDocuments_SourceId" unique="false">
+            <column ascending="true" name="SourceId"/>
+         </index>
+         <index name="IX_ScrapedDocuments_SourceSite" unique="false">
+            <column ascending="true" name="SourceSite"/>
+         </index>
+         <index name="IX_ScrapedDocuments_Technology" unique="false">
+            <column ascending="true" name="Technology"/>
+         </index>
+      </table>
+      <table catalog="InterviewSimulator" name="ScrapedQuestions" numRows="4764" remarks="" schema="dbo" type="TABLE">
+         <column autoUpdated="true" defaultValue="null" digits="0" id="0" name="Id" nullable="false" remarks="" size="4" type="int identity" typeCode="4">
+            <child catalog="InterviewSimulator" column="DuplicateOfId" foreignKey="FK_ScrapedQuestions_ScrapedQuestions_DuplicateOfId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedQuestions"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="SourceId" nullable="false" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapedQuestions_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedSources"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="QuestionText" nullable="false" remarks="" size="4000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="QuestionTextNormalized" nullable="false" remarks="" size="4000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="Category" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="Subcategory" nullable="true" remarks="" size="400" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="DifficultyLevel" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="Tags" nullable="true" remarks="" size="1000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="(N'en')" digits="0" id="8" name="OriginalLanguage" nullable="false" remarks="" size="20" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="SourceUrl" nullable="true" remarks="" size="2000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="10" name="AnswerText" nullable="true" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="11" name="Technology" nullable="true" remarks="" size="200" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="12" name="RawContent" nullable="true" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="13" name="IsActive" nullable="false" remarks="" size="1" type="bit" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="14" name="IsDuplicate" nullable="false" remarks="" size="1" type="bit" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="15" name="DuplicateOfId" nullable="true" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapedQuestions_ScrapedQuestions_DuplicateOfId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedQuestions"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="16" name="HashFingerprint" nullable="false" remarks="" size="128" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="17" name="ScrapedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="18" name="CreatedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="19" name="UpdatedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <primaryKey column="Id" sequenceNumberInPK="1"/>
+         <index name="PK_ScrapedQuestions" unique="true">
+            <column ascending="true" name="Id"/>
+         </index>
+         <index name="IX_ScrapedQuestions_Category" unique="false">
+            <column ascending="true" name="Category"/>
+         </index>
+         <index name="IX_ScrapedQuestions_DifficultyLevel" unique="false">
+            <column ascending="true" name="DifficultyLevel"/>
+         </index>
+         <index name="IX_ScrapedQuestions_DuplicateOfId" unique="false">
+            <column ascending="true" name="DuplicateOfId"/>
+         </index>
+         <index name="IX_ScrapedQuestions_HashFingerprint" unique="true">
+            <column ascending="true" name="HashFingerprint"/>
+         </index>
+         <index name="IX_ScrapedQuestions_SourceId" unique="false">
+            <column ascending="true" name="SourceId"/>
+         </index>
+         <index name="IX_ScrapedQuestions_Technology" unique="false">
+            <column ascending="true" name="Technology"/>
+         </index>
+      </table>
+      <table catalog="InterviewSimulator" name="ScrapedSources" numRows="31" remarks="" schema="dbo" type="TABLE">
+         <column autoUpdated="true" defaultValue="null" digits="0" id="0" name="Id" nullable="false" remarks="" size="4" type="int identity" typeCode="4">
+            <child catalog="InterviewSimulator" column="SourceId" foreignKey="FK_ScrapedDocuments_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedDocuments"/>
+            <child catalog="InterviewSimulator" column="SourceId" foreignKey="FK_ScrapedQuestions_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedQuestions"/>
+            <child catalog="InterviewSimulator" column="SourceId" foreignKey="FK_ScrapingJobs_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapingJobs"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="Name" nullable="false" remarks="" size="200" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="2" name="BaseUrl" nullable="false" remarks="" size="1000" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="3" name="SourceType" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="IsActive" nullable="false" remarks="" size="1" type="bit" typeCode="-7"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="ScrapingFrequencyHours" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="6" name="LastScrapedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="7" name="CreatedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="Notes" nullable="true" remarks="" size="1000" type="nvarchar" typeCode="-9"/>
+         <primaryKey column="Id" sequenceNumberInPK="1"/>
+         <index name="PK_ScrapedSources" unique="true">
+            <column ascending="true" name="Id"/>
+         </index>
+         <index name="IX_ScrapedSources_Name" unique="true">
+            <column ascending="true" name="Name"/>
+         </index>
+      </table>
+      <table catalog="InterviewSimulator" name="ScrapingJobs" numRows="131" remarks="" schema="dbo" type="TABLE">
+         <column autoUpdated="true" defaultValue="null" digits="0" id="0" name="Id" nullable="false" remarks="" size="4" type="int identity" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="1" name="SourceId" nullable="false" remarks="" size="4" type="int" typeCode="4">
+            <parent catalog="InterviewSimulator" column="Id" foreignKey="FK_ScrapingJobs_ScrapedSources_SourceId" implied="false" onDeleteCascade="false" schema="dbo" table="ScrapedSources"/>
+         </column>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="2" name="StartedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="3" name="FinishedAt" nullable="true" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="4" name="Status" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="5" name="QuestionsFound" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="6" name="QuestionsNew" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="7" name="DocumentsFound" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="8" name="DocumentsNew" nullable="false" remarks="" size="4" type="int" typeCode="4"/>
+         <column autoUpdated="false" defaultValue="null" digits="0" id="9" name="ErrorMessage" nullable="true" remarks="" size="2147483647" type="nvarchar" typeCode="-9"/>
+         <column autoUpdated="false" defaultValue="null" digits="7" id="10" name="CreatedAt" nullable="false" remarks="" size="16" type="datetime2" typeCode="93"/>
+         <primaryKey column="Id" sequenceNumberInPK="1"/>
+         <index name="PK_ScrapingJobs" unique="true">
+            <column ascending="true" name="Id"/>
+         </index>
+         <index name="IX_ScrapingJobs_SourceId" unique="false">
+            <column ascending="true" name="SourceId"/>
+         </index>
+         <index name="IX_ScrapingJobs_StartedAt" unique="false">
+            <column ascending="true" name="StartedAt"/>
+         </index>
+         <index name="IX_ScrapingJobs_Status" unique="false">
+            <column ascending="true" name="Status"/>
+         </index>
+      </table>
+   </tables>
+</database>

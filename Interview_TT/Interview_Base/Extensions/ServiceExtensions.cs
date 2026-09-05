@@ -160,12 +160,25 @@ public static class ServiceExtensions
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         }
 
-        // Cliente HTTP para Ollama (LLM local)
-        services.AddHttpClient<IOllamaClient, OllamaClient>(client =>
+        // Cliente HTTP para Ollama (LLM local). Registrado como concreto: la
+        // interfaz IChatClient la satisface HybridChatClient (más abajo).
+        services.AddHttpClient<OllamaClient>(client =>
         {
             var baseUrl = config["Ollama:BaseUrl"] ?? "http://localhost:11434";
             client.BaseAddress = new Uri(baseUrl);
             var timeout = int.TryParse(config["Ollama:TimeoutSeconds"], out var t) ? t : 120;
+            client.Timeout = TimeSpan.FromSeconds(timeout);
+        });
+
+        // Cliente HTTP para Anthropic (Claude). Misma idea: concreto, lo
+        // multiplexa HybridChatClient.
+        services.AddHttpClient<ClaudeClient>(client =>
+        {
+            var baseUrl = config["Claude:BaseUrl"] ?? "https://api.anthropic.com";
+            client.BaseAddress = new Uri(baseUrl);
+            // Default subido de 60 a 300 s: la evaluación enriquecida con
+            // MaxTokens=8192 puede tardar 90-180 s en generarse completa.
+            var timeout = int.TryParse(config["Claude:TimeoutSeconds"], out var t) ? t : 300;
             client.Timeout = TimeSpan.FromSeconds(timeout);
         });
 
@@ -177,10 +190,19 @@ public static class ServiceExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
         });
 
+        // Logger persistente de respuestas Qwen "shadow" (singleton: comparte
+        // semáforo de escritura entre todas las sesiones).
+        services.AddSingleton<ShadowLogger>();
+
+        // Chat client efectivo que consume el resto del backend: orquesta Qwen
+        // (shadow para métricas) + Claude (respuesta visible).
+        services.AddScoped<IChatClient, HybridChatClient>();
+
         // Servicios scoped
         services.AddScoped<IBehavioralQuestionProvider, BehavioralQuestionProvider>();
         services.AddScoped<IInterviewSessionStore, InterviewSessionStore>();
         services.AddScoped<IChunkReranker, LlmReranker>();
+        services.AddSingleton<IMisconductDetector, MisconductDetector>();
         services.AddScoped<IInterviewService, InterviewService>();
 
         return services;

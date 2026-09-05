@@ -203,12 +203,28 @@ export default function InterviewResults() {
               <p className="text-sm font-semibold text-neutral-900">Areas de mejora</p>
             </div>
             <ul className="space-y-2">
-              {evaluation.areasDeMejora.map((a, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm text-neutral-700">
-                  <AlertTriangle size={14} className="text-orange-500 shrink-0 mt-0.5" />
-                  {a}
-                </li>
-              ))}
+              {evaluation.areasDeMejora.map((a, i) => {
+                // Compat: las evaluaciones nuevas son objetos {area, detalle, tipoFalla};
+                // las legacy son strings. Renderizamos ambas formas.
+                const isObj = typeof a === 'object' && a !== null;
+                const area = isObj ? a.area : a;
+                const detalle = isObj ? a.detalle : null;
+                const tipoFalla = isObj ? a.tipoFalla : null;
+                return (
+                  <li key={i} className="flex items-start gap-2 text-sm text-neutral-700">
+                    <AlertTriangle size={14} className="text-orange-500 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="font-medium">{area}</p>
+                      {detalle && <p className="text-xs text-neutral-500 mt-0.5">{detalle}</p>}
+                      {tipoFalla && (
+                        <span className="inline-block mt-1 text-[10px] uppercase tracking-wide px-1.5 py-0.5 bg-orange-50 text-orange-600 rounded">
+                          {tipoFalla.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

@@ -1,0 +1,92 @@
+---
+title: Motor de IA — Parte 2 / Envío de mensaje (turno de la entrevista)
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor C as Candidato
+    participant API as :InterviewController
+    participant S as :InterviewService
+    participant SS as :InterviewSessionStore
+    participant Ol as :OllamaClient
+    participant DB as «DB»<br/>UsersDB
+
+    C->>+API: POST /api/interviews/{id}/message<br/>{ contenido }
+    API->>+S: SendMessageAsync(sessionId, userMsg)
+
+    S->>+DB: cargar sesión + historial completo
+    DB-->>-S: session + messages[]
+
+    alt sesión ya finalizada
+        S-->>API: 400 — entrevista cerrada
+    else sesión activa
+
+        S->>+DB: INSERT InterviewMessage (rol=user, orden=n)
+        DB-->>-S: msgId
+
+        S->>+SS: GetState(sessionId)
+        SS-->>-S: { turno, técnicas_restantes,<br/>conductuales_restantes }
+
+        Note over S: Selección de instrucción forzada (T2-T12)
+
+        alt turno ∈ T2..T6 (conductuales)
+            S->>S: instrucción = "haz una pregunta<br/>conductual nueva"
+        else turno ∈ T7..T11 (técnicas)
+            S->>S: instrucción = "haz una pregunta<br/>técnica nueva del pool"
+        else turno = T12 (cierre)
+            S->>S: instrucción = "cierra con<br/>[FIN_ENTREVISTA]"
+        end
+
+        S->>S: AppendForcedInstruction(systemPrompt)
+
+        Note over S: Llamada al LLM con retry escalonado
+
+        loop hasta 3 intentos
+            alt intento 1
+                S->>+Ol: chat(systemPrompt + historial)
+            else intento 2
+                S->>+Ol: chat(systemPrompt SIN forzado + historial)
+            else intento 3
+                S->>+Ol: chat(systemPrompt + últimos 6 mensajes)
+            end
+            Ol-->>-S: respuesta del asistente
+            alt respuesta no vacía
+                Note over S: break del loop
+            end
+        end
+
+        alt todos los intentos fallaron
+            S->>DB: DELETE InterviewMessage (la del usuario)
+            S-->>API: 503 — reintenta
+        else respuesta válida
+
+            Note over S: Detección de cierre
+
+            alt regex tolerante matchea [FIN_ENTREVISTA]
+                S->>S: marcar sesión como finalizada
+            else LooksLikeFarewell(respuesta)
+                S->>S: marcar sesión como finalizada
+            end
+
+            S->>+DB: INSERT InterviewMessage (rol=assistant)
+            DB-->>-S: msgId
+
+            S->>+SS: UpdateState(turno++,<br/>decrementar contadores)
+            SS-->>-S: ok
+
+            S->>S: PublishSafeAsync(RespuestaRecibida)
+            S-->>-API: ApiResponseDto<InterviewMessageDto>
+        end
+    end
+
+    API-->>-C: 200 OK + mensaje del entrevistador

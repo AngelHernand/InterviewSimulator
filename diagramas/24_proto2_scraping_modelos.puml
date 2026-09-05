@@ -1,0 +1,274 @@
+@startuml
+!theme plain
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<entity>>   #F0C8E0
+    BorderColor<<entity>>       #8E4A78
+    BackgroundColor<<dto>>      #E0D4FF
+    BorderColor<<dto>>          #6244B0
+    BackgroundColor<<enum>>     #FFE4B3
+    BorderColor<<enum>>         #B97A1A
+    BackgroundColor<<config>>   #F0D6D6
+    BorderColor<<config>>       #A04848
+}
+
+title Diagrama de Clases — Prototipo II: Modelos de dominio del Scraping
+
+' ─────────────── Entidades EF Core ───────────────
+package "Entidades de dominio (EF Core)" #FAFAFA {
+
+    class ScrapedSource <<entity>> {
+        + Id : int
+        + Name : string
+        + BaseUrl : string
+        + SourceType : SourceType
+        + IsActive : bool
+        + ScrapingFrequencyHours : int
+        + LastScrapedAt : DateTime?
+        + CreatedAt : DateTime
+        + Notes : string?
+        --
+        + Questions : List<ScrapedQuestion>
+        + Documents : List<ScrapedDocument>
+        + Jobs : List<ScrapingJob>
+    }
+
+    class ScrapedQuestion <<entity>> {
+        + Id : int
+        + SourceId : int
+        + QuestionText : string
+        + QuestionTextNormalized : string
+        + Category : QuestionCategory
+        + Subcategory : string?
+        + DifficultyLevel : DifficultyLevel
+        + Tags : string?
+        + OriginalLanguage : string
+        + SourceUrl : string?
+        + AnswerText : string?
+        + Technology : string?
+        + HashFingerprint : string {unique}
+        + IsActive : bool
+        + IsDuplicate : bool
+        + DuplicateOfId : int?
+        + ScrapedAt : DateTime
+        + CreatedAt : DateTime
+        --
+        + Source : ScrapedSource
+        + DuplicateOf : ScrapedQuestion?
+    }
+
+    class ScrapedDocument <<entity>> {
+        + Id : int
+        + SourceId : int
+        + Title : string
+        + Content : string
+        + ContentNormalized : string
+        + Category : ContentCategory
+        + Subcategory : string?
+        + Tags : string?
+        + SourceUrl : string
+        + SourceSite : string
+        + Language : string
+        + ContentType : ContentType
+        + Difficulty : DifficultyLevel
+        + Technology : string?
+        + WordCount : int
+        + ChunkIndex : int
+        + ParentDocumentId : int?
+        + HashFingerprint : string {unique}
+        + IsActive : bool
+        + IsDuplicate : bool
+        + DuplicateOfId : int?
+        + ClassificationConfidence : float
+        --
+        + Source : ScrapedSource
+        + Parent : ScrapedDocument?
+        + DuplicateOf : ScrapedDocument?
+    }
+
+    class ScrapingJob <<entity>> {
+        + Id : int
+        + SourceId : int
+        + StartedAt : DateTime
+        + FinishedAt : DateTime?
+        + Status : ScrapingStatus
+        + QuestionsFound : int
+        + QuestionsNew : int
+        + DocumentsFound : int
+        + DocumentsNew : int
+        + ErrorMessage : string?
+        --
+        + Source : ScrapedSource
+    }
+
+    class BehavioralQuestion <<entity>> {
+        + Id : int
+        + QuestionText : string
+        + Category : string
+        + Competency : string
+        + EvaluationMethod : string
+        + Difficulty : string
+        + IsActive : bool
+        --
+        + Criteria : List<EvaluationCriteria>
+        + RedFlags : List<RedFlag>
+        + Examples : List<ExampleAnswer>
+    }
+
+    class EvaluationCriteria <<entity>>
+    class RedFlag <<entity>>
+    class ExampleAnswer <<entity>>
+}
+
+' ─────────────── DTOs / Resultados ───────────────
+package "DTOs y resultados" #FAFAFA {
+
+    class ScrapingResult <<dto>> {
+        + SourceName : string
+        + QuestionsFound : int
+        + QuestionsNew : int
+        + DocumentsFound : int
+        + DocumentsNew : int
+        + Errors : List<string>
+        + Duration : TimeSpan
+    }
+
+    class OrchestratorResult <<dto>> {
+        + TotalQuestionsNew : int
+        + TotalDocumentsNew : int
+        + TotalDuplicates : int
+        + SuccessfulSources : int
+        + FailedSources : int
+        + Results : List<ScrapingResult>
+    }
+
+    class ClassificationResult <<dto>> {
+        + Category : QuestionCategory
+        + Subcategory : string?
+        + Technology : string?
+        + DifficultyLevel : DifficultyLevel
+        + Confidence : float
+    }
+
+    class DocumentClassificationResult <<dto>> {
+        + Category : ContentCategory
+        + ContentType : ContentType
+        + Technology : string?
+        + Difficulty : DifficultyLevel
+        + Language : string
+        + Confidence : float
+    }
+}
+
+' ─────────────── Enumeraciones ───────────────
+package "Enumeraciones" #FAFAFA {
+    enum SourceType <<enum>> {
+        Blog
+        QuestionAnswer
+        JobBoard
+        Tutorial
+        Documentation
+    }
+
+    enum QuestionCategory <<enum>> {
+        Frontend
+        Backend
+        FullStack
+        Database
+        DevOps
+        Behavioral
+        Algorithms
+        SystemDesign
+        Cloud
+        Security
+        Mobile
+        Data
+    }
+
+    enum ContentCategory <<enum>> {
+        Tutorial
+        Documentation
+        BlogArticle
+        Reference
+        CaseStudy
+    }
+
+    enum ContentType <<enum>> {
+        Article
+        Tutorial
+        Video
+        QnA
+        Reference
+    }
+
+    enum DifficultyLevel <<enum>> {
+        Junior
+        Mid
+        Senior
+        Expert
+    }
+
+    enum ScrapingStatus <<enum>> {
+        Pending
+        Running
+        Completed
+        Failed
+        Cancelled
+    }
+}
+
+' ─────────────── Configuración tipada ───────────────
+package "Configuración" #FAFAFA {
+    class ScraperSourceSettings <<config>> {
+        + Enabled : bool
+        + FrequencyHours : int
+        + MaxPages : int
+        + MaxProblems : int
+    }
+
+    class CatalogReconciliationSettings <<config>> {
+        + IncludeTechnologies : List<string>
+        + ExcludeTechnologies : List<string>
+        + UpdateCatalogAfterScraping : bool
+    }
+}
+
+' ─────────────── Layout ───────────────
+ScrapedSource -[hidden]down- BehavioralQuestion
+ScrapingResult -[hidden]down- ClassificationResult
+SourceType -[hidden]right- QuestionCategory
+QuestionCategory -[hidden]right- DifficultyLevel
+ScraperSourceSettings -[hidden]right- CatalogReconciliationSettings
+
+' ─────────────── Relaciones ───────────────
+ScrapedSource "1" --> "0..*" ScrapedQuestion : tiene
+ScrapedSource "1" --> "0..*" ScrapedDocument : tiene
+ScrapedSource "1" --> "0..*" ScrapingJob : registra
+ScrapedQuestion "0..*" --> "0..1" ScrapedQuestion : DuplicateOf
+ScrapedDocument "0..*" --> "0..1" ScrapedDocument : Parent / DuplicateOf
+
+BehavioralQuestion "1" --> "0..*" EvaluationCriteria
+BehavioralQuestion "1" --> "0..*" RedFlag
+BehavioralQuestion "1" --> "0..*" ExampleAnswer
+
+note right of ScrapedQuestion
+  Tabla principal del scraping.
+  Dedup por HashFingerprint (SHA-256).
+  IsDuplicate=true preserva auditoría.
+end note
+
+note right of ScrapedDocument
+  Soporta jerarquía padre-hijo
+  vía ParentDocumentId
+  (chunking documental).
+end note
+
+@enduml

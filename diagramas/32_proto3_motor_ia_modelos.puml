@@ -1,0 +1,272 @@
+@startuml
+!theme plain
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<entity>>   #F0C8E0
+    BorderColor<<entity>>       #8E4A78
+    BackgroundColor<<dto>>      #E0D4FF
+    BorderColor<<dto>>          #6244B0
+    BackgroundColor<<enum>>     #FFE4B3
+    BorderColor<<enum>>         #B97A1A
+    BackgroundColor<<llm>>      #C9E4DC
+    BorderColor<<llm>>          #3E8275
+}
+
+title Diagrama de Clases — Prototipo III: Modelos de dominio del Motor de IA
+
+' ─────────────── Entidades de entrevista ───────────────
+package "Entidades de Entrevista (EF Core)" #FAFAFA {
+    class InterviewSession <<entity>> {
+        + Id : Guid
+        + UsuarioId : Guid
+        + ITProfileId : int?
+        + Nivel : SeniorityLevel
+        + Estado : string
+        + ContextoRecuperado : string
+        + FechaInicio : DateTime
+        + FechaFin : DateTime?
+        + PuntuacionGeneral : int?
+        + Evaluacion : string?
+        --
+        + Usuario : Usuario
+        + Profile : ITProfile?
+        + Messages : List<InterviewMessage>
+        + Technologies : List<InterviewSessionTechnology>
+    }
+
+    class InterviewMessage <<entity>> {
+        + Id : Guid
+        + SessionId : Guid
+        + Rol : string {user/assistant/system}
+        + Contenido : string
+        + Orden : int
+        + Timestamp : DateTime
+        --
+        + Session : InterviewSession
+    }
+
+    class InterviewSessionTechnology <<entity>> {
+        + InterviewSessionId : Guid
+        + TechnologyId : int
+        --
+        + Session : InterviewSession
+        + Technology : Technology
+    }
+}
+
+' ─────────────── Entidades de catálogo IT ───────────────
+package "Entidades de Catálogo IT" #FAFAFA {
+    class ITArea <<entity>> {
+        + Id : int
+        + Nombre : string
+        + Descripcion : string
+        --
+        + Profiles : List<ITProfile>
+    }
+
+    class ITProfile <<entity>> {
+        + Id : int
+        + Nombre : string
+        + Descripcion : string
+        + ITAreaId : int
+        --
+        + Area : ITArea
+        + Technologies : List<ProfileTechnology>
+        + Levels : List<ProfileLevel>
+        + Certifications : List<ProfileCertification>
+    }
+
+    class Technology <<entity>> {
+        + Id : int
+        + Nombre : string
+        + Categoria : string
+        + ScrapingKeywords : string?
+        + IsScraped : bool
+        + LastScrapedAt : DateTime?
+    }
+
+    class ProfileTechnology <<entity>> {
+        + ITProfileId : int
+        + TechnologyId : int
+        + Relevancia : int
+    }
+
+    class ProfileLevel <<entity>> {
+        + Id : int
+        + ITProfileId : int
+        + Nivel : SeniorityLevel
+        + Descripcion : string
+    }
+
+    class ProfileCertification <<entity>> {
+        + Id : int
+        + ITProfileId : int
+        + Nombre : string
+        + Emisor : string
+    }
+}
+
+' ─────────────── DTOs de entrada ───────────────
+package "DTOs de Entrada" #FAFAFA {
+    class ConfigureInterviewRequestDto <<dto>> {
+        + ProfileId : int
+        + Level : SeniorityLevel
+        + SelectedTechnologyIds : List<int>
+    }
+
+    class StartInterviewRequestDto <<dto>> {
+        + Tema : string
+        + Nivel : string
+    }
+
+    class SendMessageRequestDto <<dto>> {
+        + Contenido : string
+    }
+}
+
+' ─────────────── DTOs de salida ───────────────
+package "DTOs de Salida" #FAFAFA {
+    class InterviewSessionDto <<dto>> {
+        + Id : Guid
+        + ProfileName : string
+        + Nivel : SeniorityLevel
+        + Technologies : List<string>
+        + Estado : string
+        + FechaInicio : DateTime
+        + Mensajes : List<InterviewMessageDto>
+    }
+
+    class InterviewMessageDto <<dto>> {
+        + Id : Guid
+        + Rol : string
+        + Contenido : string
+        + Orden : int
+        + Timestamp : DateTime
+    }
+
+    class InterviewEvaluationDto <<dto>> {
+        + PuntuacionGeneral : int
+        + PuntuacionesCompetencia : Dictionary<string,int>
+        + Fortalezas : List<string>
+        + AreasDeMejora : List<string>
+        + Recomendacion : string
+        .. Apto / ConReservas / NoApto ..
+    }
+
+    class ITAreaDto <<dto>>
+    class ITProfileListDto <<dto>>
+    class ITProfileDetailDto <<dto>>
+    class ProfileStackDto <<dto>>
+    class ProfileTechnologyDto <<dto>>
+    class TechnologyStatusDto <<dto>>
+}
+
+' ─────────────── DTOs internos (motor IA) ───────────────
+package "DTOs internos del Motor de IA" #FAFAFA {
+    class BehavioralQuestionContext <<dto>> {
+        + Id : int
+        + QuestionText : string
+        + Category : string
+        + Competency : string
+        + Difficulty : string
+    }
+
+    class ChatMessage <<dto>> {
+        + Role : string
+        + Content : string
+    }
+
+    class OllamaChatRequest <<llm>> {
+        + Model : string?
+        + Messages : List<ChatMessage>
+        + Options : OllamaOptions?
+        + Stream : bool = false
+    }
+
+    class OllamaChatResponse <<llm>> {
+        + Model : string
+        + Message : ChatMessage
+        + Done : bool
+        + TotalDuration : long?
+    }
+
+    class OllamaOptions <<llm>> {
+        + Temperature : float?
+        + MaxTokens : int?
+        + NumCtx : int?
+    }
+
+    class QdrantFilter <<llm>> {
+        + Must : List<Condition>
+        + Should : List<Condition>
+    }
+
+    class QdrantPoint <<llm>> {
+        + Id : Guid
+        + Vector : float[]
+        + Payload : Dictionary<string,object>
+        + Score : float
+    }
+}
+
+' ─────────────── Enumeraciones ───────────────
+package "Enumeraciones" #FAFAFA {
+    enum SeniorityLevel <<enum>> {
+        Junior
+        Mid
+        Senior
+    }
+}
+
+' ─────────────── Layout ───────────────
+InterviewSession -[hidden]right- ITProfile
+InterviewMessage -[hidden]right- Technology
+ConfigureInterviewRequestDto -[hidden]down- InterviewSessionDto
+BehavioralQuestionContext -[hidden]right- ChatMessage
+ChatMessage -[hidden]right- OllamaChatRequest
+
+' ─────────────── Relaciones ───────────────
+InterviewSession "1" --> "*" InterviewMessage : posee
+InterviewSession "*" --> "*" Technology : (vía InterviewSessionTechnology)
+InterviewSession "0..*" --> "0..1" ITProfile : seleccionado
+InterviewSession "*" --> "1" SeniorityLevel : usa
+ConfigureInterviewRequestDto ..> SeniorityLevel : nivel
+InterviewSessionDto ..> SeniorityLevel : nivel
+ProfileLevel "*" --> "1" SeniorityLevel : usa
+
+ITArea "1" --> "*" ITProfile : agrupa
+ITProfile "*" --> "*" Technology : (vía ProfileTechnology)
+ITProfile "1" --> "*" ProfileLevel : ofrece
+ITProfile "1" --> "*" ProfileCertification : recomienda
+
+OllamaChatRequest "1" --> "*" ChatMessage : envía
+OllamaChatRequest "1" --> "0..1" OllamaOptions
+OllamaChatResponse "1" --> "1" ChatMessage : retorna
+
+note right of InterviewSession
+  Tabla principal del Prototipo III.
+  ContextoRecuperado guarda el JSON
+  con los 10 chunks técnicos + 5
+  conductuales usados al configurar.
+end note
+
+note right of OllamaOptions
+  Todos los campos nullable —
+  si están en null, Ollama usa
+  los valores por defecto del modelo.
+end note
+
+note bottom of SeniorityLevel
+  Único enum compartido entre
+  perfil, entrevista y reporte.
+end note
+
+@enduml

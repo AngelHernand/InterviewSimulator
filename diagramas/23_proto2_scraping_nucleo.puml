@@ -1,0 +1,260 @@
+@startuml
+!theme plain
+left to right direction
+skinparam dpi 150
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam classFontSize 13
+skinparam classAttributeIconSize 11
+skinparam roundCorner 8
+skinparam shadowing false
+skinparam ArrowColor #555555
+skinparam class {
+    BackgroundColor<<hosting>>      #D1E0F5
+    BorderColor<<hosting>>          #3A6FB0
+    BackgroundColor<<orchestrator>> #C6E2C6
+    BorderColor<<orchestrator>>     #4F8F4F
+    BackgroundColor<<scraper>>      #D1E0F5
+    BorderColor<<scraper>>          #3A6FB0
+    BackgroundColor<<classifier>>   #FFE4B3
+    BorderColor<<classifier>>       #B97A1A
+    BackgroundColor<<repository>>   #D1E0F5
+    BorderColor<<repository>>       #3A6FB0
+    BackgroundColor<<reconciler>>   #D1E0F5
+    BorderColor<<reconciler>>       #3A6FB0
+    BackgroundColor<<dbcontext>>    #E5D4F0
+    BorderColor<<dbcontext>>        #6F4A8C
+    BackgroundColor<<interface>>    #FFF6BF
+    BorderColor<<interface>>        #B5A100
+    BackgroundColor<<abstract>>     #C4D8EF
+    BorderColor<<abstract>>         #2C5B95
+    BackgroundColor<<config>>       #F0D6D6
+    BorderColor<<config>>           #A04848
+}
+
+title Diagrama de Clases — Prototipo II: Núcleo del módulo de Scraping
+
+' ─────────────── Capa de Hosting ───────────────
+package "Capa de Hosting" #FAFAFA {
+    class Program <<hosting>> {
+        + static Main(args: string[]) : Task
+        .. responsabilidades ..
+        - configurar Serilog
+        - registrar DI (DbContext, repos, scrapers)
+        - EnsureCreatedAsync()
+        - seed BehavioralQuestions
+    }
+
+    class ScrapingWorker <<hosting>> {
+        - _serviceProvider : IServiceProvider
+        - _logger : ILogger
+        - _lifetime : IHostApplicationLifetime
+        - _settings : ScrapingSettings
+        ..
+        # ExecuteAsync(ct) : Task
+        - RunScrapingAsync(ct) : Task
+    }
+}
+
+' ─────────────── Capa de Orquestación ───────────────
+package "Capa de Orquestación" #FAFAFA {
+    interface IScrapingOrchestrator <<interface>> {
+        + RunAllScrapersAsync(ct) : Task<OrchestratorResult>
+    }
+
+    class ScrapingOrchestrator <<orchestrator>> {
+        - _scrapers : IEnumerable<IScraper>
+        - _classifier : IContentClassifier
+        - _repository : IScrapedDataRepository
+        - _reconciler : ICatalogReconciler
+        - _settings : ScrapingSettings
+        ..
+        + RunAllScrapersAsync(ct) : Task<OrchestratorResult>
+        - ProcessSourceAsync(IScraper) : Task<ScrapingResult>
+        - PersistResultsAsync(items) : Task
+    }
+}
+
+' ─────────────── Capa de Scrapers ───────────────
+package "Capa de Scrapers" #FAFAFA {
+    interface IScraper <<interface>> {
+        + SourceName : string
+        + ScrapeAsync(ct) : Task<ScrapingResult>
+    }
+
+    abstract class BaseScraper <<abstract>> {
+        # HttpClient : HttpClient
+        # _logger : ILogger
+        # _settings : ScrapingSettings
+        ..
+        + SourceName : string {abstract}
+        + ScrapeAsync(ct) : Task<ScrapingResult>
+        # ApplyDelay() : Task
+        # RotateUserAgent() : void
+        # DetectLanguage(text) : string
+        # {abstract} ParsePageAsync(html) : Task<List<ScrapedItem>>
+    }
+
+    class DevToScraper <<scraper>>
+    class LeetCodeScraper <<scraper>>
+    class StackOverflowScraper <<scraper>>
+    class GeeksForGeeksScraper <<scraper>>
+    class MoreScrapers <<scraper>> {
+        + 28 implementaciones más
+        --
+        Medium, Indeed, FreeCodeCamp,
+        InterviewBit, JavaTPoint, Baeldung,
+        Platzi, Microsoft Learn, MDN, etc.
+    }
+}
+
+' ─────────────── Capa de Clasificación ───────────────
+package "Capa de Clasificación" #FAFAFA {
+    interface IQuestionClassifier <<interface>> {
+        + Classify(text) : ClassificationResult
+    }
+
+    interface IContentClassifier <<interface>> {
+        + Classify(text) : DocumentClassificationResult
+    }
+
+    class KeywordClassifier <<classifier>> {
+        - _keywordMap : Dictionary<string, Technology>
+        ..
+        + Classify(text) : ClassificationResult
+        - MatchKeywords(text) : List<string>
+    }
+
+    class ContentClassifier <<classifier>> {
+        - _questionClassifier : IQuestionClassifier
+        ..
+        + Classify(text) : DocumentClassificationResult
+        - InferDifficulty(text) : DifficultyLevel
+        - InferCategory(text) : ContentCategory
+    }
+}
+
+' ─────────────── Capa de Datos ───────────────
+package "Capa de Datos" #FAFAFA {
+    interface IScrapedDataRepository <<interface>> {
+        + AddQuestionAsync(item) : Task<int>
+        + AddDocumentAsync(item) : Task<int>
+        + MarkDuplicateAsync(hash, origId) : Task
+        + InsertJobAsync(sourceId, result) : Task<int>
+        + ExistsByHashAsync(hash) : Task<bool>
+    }
+
+    interface IBehavioralQuestionRepository <<interface>> {
+        + SeedFromJsonAsync(json) : Task
+        + GetRandomBatchAsync(n) : Task<List<BehavioralQuestion>>
+    }
+
+    interface ICatalogReconciler <<interface>> {
+        + ReconcileAsync(techs) : Task<int>
+    }
+
+    class ScrapedDataRepository <<repository>> {
+        - _context : ScrapingDbContext
+        ..
+        + AddQuestionAsync(...) : Task<int>
+        + AddDocumentAsync(...) : Task<int>
+        + MarkDuplicateAsync(...) : Task
+        + InsertJobAsync(...) : Task<int>
+    }
+
+    class BehavioralQuestionRepository <<repository>> {
+        - _context : ScrapingDbContext
+        ..
+        + SeedFromJsonAsync(...) : Task
+        + GetRandomBatchAsync(n) : Task<List<BehavioralQuestion>>
+    }
+
+    class CatalogReconciler <<reconciler>> {
+        - _catalogContext : CatalogDbContext
+        - _scrapingContext : ScrapingDbContext
+        ..
+        + ReconcileAsync(techs) : Task<int>
+    }
+
+    class ScrapingDbContext <<dbcontext>> {
+        + ScrapedSources : DbSet
+        + ScrapedQuestions : DbSet
+        + ScrapedDocuments : DbSet
+        + ScrapingJobs : DbSet
+        + BehavioralQuestions : DbSet
+    }
+
+    class CatalogDbContext <<dbcontext>> {
+        + Technologies : DbSet
+        .. (apunta a UsersDB) ..
+    }
+}
+
+' ─────────────── Configuración ───────────────
+class ScrapingSettings <<config>> {
+    + EnabledScrapers : List<string>
+    + DefaultFrequencyHours : int
+    + MaxPagesPerSource : int
+    + MinDelayBetweenRequestsMs : int
+    + MaxDelayBetweenRequestsMs : int
+    + RequestTimeoutSeconds : int
+    + MaxRetries : int
+    + UserAgents : List<string>
+    + AllowedLanguages : List<string>
+    + CronSchedule : string
+    + Scrapers : Dictionary<string, ScraperSourceSettings>
+    + CatalogReconciliation : CatalogReconciliationSettings
+}
+
+' ─────────────── Layout (forzar grid vertical) ───────────────
+Program -[hidden]right- ScrapingWorker
+ScrapingWorker -[hidden]down- ScrapingOrchestrator
+ScrapingOrchestrator -[hidden]down- BaseScraper
+BaseScraper -[hidden]right- KeywordClassifier
+KeywordClassifier -[hidden]down- ScrapedDataRepository
+ScrapedDataRepository -[hidden]right- ScrapingSettings
+
+' ─────────────── Relaciones ───────────────
+Program --> ScrapingWorker : registra
+ScrapingWorker --> IScrapingOrchestrator : invoca
+
+ScrapingOrchestrator ..|> IScrapingOrchestrator
+ScrapingOrchestrator --> IScraper : usa N
+ScrapingOrchestrator --> IContentClassifier : clasifica
+ScrapingOrchestrator --> IScrapedDataRepository : persiste
+ScrapingOrchestrator --> ICatalogReconciler : reconcilia
+ScrapingOrchestrator ..> ScrapingSettings : configurado por
+
+BaseScraper ..|> IScraper
+DevToScraper --|> BaseScraper
+LeetCodeScraper --|> BaseScraper
+StackOverflowScraper --|> BaseScraper
+GeeksForGeeksScraper --|> BaseScraper
+MoreScrapers --|> BaseScraper
+
+KeywordClassifier ..|> IQuestionClassifier
+ContentClassifier ..|> IContentClassifier
+ContentClassifier --> IQuestionClassifier : delega
+
+ScrapedDataRepository ..|> IScrapedDataRepository
+BehavioralQuestionRepository ..|> IBehavioralQuestionRepository
+CatalogReconciler ..|> ICatalogReconciler
+
+ScrapedDataRepository --> ScrapingDbContext
+BehavioralQuestionRepository --> ScrapingDbContext
+CatalogReconciler --> CatalogDbContext
+CatalogReconciler --> ScrapingDbContext
+
+note right of MoreScrapers
+  Total: 32 scrapers concretos
+  registrados en DI vía
+  AddScrapers() (extensión)
+end note
+
+note bottom of CatalogReconciler
+  Única operación cross-database:
+  UPDATE UsersDB.Technologies
+end note
+
+@enduml

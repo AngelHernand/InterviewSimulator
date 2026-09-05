@@ -29,7 +29,7 @@ COPY src/SharedContracts/                src/SharedContracts/
 
 # Build
 WORKDIR /src/Interview_TT/Interview_Base
-RUN dotnet build -c Release -o /app/build --no-restore
+RUN dotnet build -c Release -o /app/build
 
 # ── Test stage (se ejecuta con --target test) ────────
 FROM build AS test
@@ -39,7 +39,7 @@ RUN dotnet test -c Release --no-restore --verbosity normal
 # ── Publish stage ────────────────────────────────────
 FROM build AS publish
 WORKDIR /src/Interview_TT/Interview_Base
-RUN dotnet publish -c Release -o /app/publish /p:UseAppHost=false --no-restore
+RUN dotnet publish -c Release -o /app/publish /p:UseAppHost=false
 
 # ── Runtime stage ────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final

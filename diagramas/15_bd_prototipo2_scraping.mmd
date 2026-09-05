@@ -1,0 +1,90 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: default
+---
+erDiagram
+    ScrapedSources ||--o{ ScrapedQuestions : "FK SourceId"
+    ScrapedSources ||--o{ ScrapedDocuments : "FK SourceId"
+    ScrapedSources ||--o{ ScrapingJobs     : "FK SourceId"
+    ScrapedQuestions ||--o{ ScrapedQuestions : "FK DuplicateOfId (self)"
+    ScrapedDocuments ||--o{ ScrapedDocuments : "FK ParentDocumentId (self)"
+    ScrapedDocuments ||--o{ ScrapedDocuments : "FK DuplicateOfId (self)"
+
+    ScrapedSources {
+        int       Id PK
+        string    Name "UNIQUE"
+        string    BaseUrl
+        int       SourceType
+        bit       IsActive
+        int       ScrapingFrequencyHours
+        datetime2 LastScrapedAt
+        datetime2 CreatedAt
+        string    Notes
+    }
+
+    ScrapedQuestions {
+        int       Id PK
+        int       SourceId FK
+        string    QuestionText
+        string    QuestionTextNormalized
+        int       Category
+        string    Subcategory
+        int       DifficultyLevel
+        string    Tags
+        string    OriginalLanguage
+        string    SourceUrl
+        string    AnswerText
+        string    Technology
+        string    RawContent
+        bit       IsActive
+        bit       IsDuplicate
+        int       DuplicateOfId FK
+        string    HashFingerprint "UNIQUE SHA-256"
+        datetime2 ScrapedAt
+        datetime2 CreatedAt
+        datetime2 UpdatedAt
+    }
+
+    ScrapedDocuments {
+        int       Id PK
+        int       SourceId FK
+        string    Title
+        string    Content
+        string    ContentNormalized
+        int       Category
+        string    Subcategory
+        string    Tags
+        string    SourceUrl
+        string    SourceSite
+        string    Language
+        int       ContentType
+        int       Difficulty
+        string    Technology
+        int       WordCount
+        int       ChunkIndex
+        int       ParentDocumentId FK
+        string    HashFingerprint "UNIQUE SHA-256"
+        bit       IsActive
+        bit       IsDuplicate
+        int       DuplicateOfId FK
+        float     ClassificationConfidence
+        datetime2 ScrapedAt
+        datetime2 CreatedAt
+        datetime2 UpdatedAt
+    }
+
+    ScrapingJobs {
+        int       Id PK
+        int       SourceId FK
+        datetime2 StartedAt
+        datetime2 FinishedAt
+        int       Status
+        int       QuestionsFound
+        int       QuestionsNew
+        int       DocumentsFound
+        int       DocumentsNew
+        string    ErrorMessage
+        datetime2 CreatedAt
+    }

@@ -93,3 +93,15 @@ CAPITULO_V_REESCRITO.md
 coverage.json
 coverage-final.json
 TestResults/
+
+# ── Backup local de historial/memoria de Claude Code (transcripts de sesión) ──
+.claude-memory-backup/
+
+# ── Basura de Windows (Alternate Data Streams del navegador) ──
+*:Zone.Identifier
+Thumbs.db
+desktop.ini
+
+# ── Artefactos derivados pesados (regenerables, fuera del historial) ──
+.pdf-pages/
+diagramas/jdbc/*.jar

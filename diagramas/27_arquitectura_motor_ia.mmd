@@ -1,0 +1,109 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: neutral
+---
+flowchart TB
+    %% ───────── Capa de Presentación ─────────
+    subgraph Pres["Capa de Presentación (Controllers)"]
+        direction LR
+        Auth["«controller»<br/>AuthController"]
+        Users["«controller»<br/>UsersController"]
+        Inter["«controller»<br/>InterviewController"]
+        Prof["«controller»<br/>ProfilesController"]
+        Tech["«controller»<br/>TechnologiesController"]
+        Aud["«controller»<br/>AuditController"]
+    end
+
+    %% ───────── Capa de Middleware ─────────
+    subgraph Mid["Capa de Middleware (Pipeline HTTP)"]
+        direction LR
+        Exc["«middleware»<br/>ExceptionHandlingMiddleware"]
+        JWT["«middleware»<br/>JWT Authentication"]
+        AudM["«middleware»<br/>AuditMiddleware"]
+    end
+
+    %% ───────── Capa de Servicios ─────────
+    subgraph Serv["Capa de Servicios"]
+        direction LR
+        AuthS["«service»<br/>AuthService"]
+        UserS["«service»<br/>UserService"]
+        InterS["«service»<br/>InterviewService<br/>(orquestador)"]
+        ProfS["«service»<br/>ProfileService"]
+        TechS["«service»<br/>TechnologyService"]
+        AudS["«service»<br/>AuditService"]
+    end
+
+    %% ───────── Capa del Motor de IA ─────────
+    subgraph IA["Capa del Motor de IA"]
+        direction TB
+        Qdr["«retrieval»<br/>QdrantSearchClient"]
+        Rer["«reranker»<br/>LlmReranker"]
+        Beh["«provider»<br/>BehavioralQuestionProvider"]
+        Sess["«state»<br/>InterviewSessionStore"]
+        Oll["«chat»<br/>OllamaClient"]
+    end
+
+    %% ───────── Capa de Datos ─────────
+    subgraph Data["Capa de Datos"]
+        direction LR
+        UR["«repository»<br/>UserRepository"]
+        AR["«repository»<br/>AuditRepository"]
+        Ctx["«dbcontext»<br/>UsersDbContext"]
+    end
+
+    %% ───────── Capa de Mensajería ─────────
+    subgraph Msg["Capa de Mensajería"]
+        direction LR
+        Pub["«publisher»<br/>MassTransit IPublishEndpoint"]
+        Null["«fallback»<br/>NullPublishEndpoint"]
+    end
+
+    %% ───────── Recursos externos ─────────
+    SQL[("UsersDB + InterviewSimulator<br/>SQL Server 2022")]
+    QD[("Qdrant<br/>interview_questions<br/>29 371 vectores · 768 dims")]
+    OL[/"Ollama<br/>qwen2.5:7b · num_ctx=16384"/]
+    RMQ[/"RabbitMQ<br/>(eventos opcionales)"/]
+
+    %% ───────── Flujo HTTP entrante ─────────
+    Pres --> Mid
+    Exc --> JWT
+    JWT --> AudM
+
+    %% ───────── Controllers → Services ─────────
+    Auth --> AuthS
+    Users --> UserS
+    Inter --> InterS
+    Prof --> ProfS
+    Tech --> TechS
+    Aud --> AudS
+
+    %% ───────── InterviewService como núcleo IA ─────────
+    InterS --> Qdr
+    InterS --> Rer
+    InterS --> Beh
+    InterS --> Sess
+    InterS --> Oll
+    Rer --> Oll
+
+    %% ───────── Services → Repositorios ─────────
+    AuthS --> UR
+    UserS --> UR
+    AudS --> AR
+    ProfS --> Ctx
+    TechS --> Ctx
+    Beh --> Ctx
+    InterS --> Ctx
+    UR --> Ctx
+    AR --> Ctx
+
+    %% ───────── Mensajería ─────────
+    InterS --> Pub
+    Pub -.->|si RabbitMQ falla| Null
+
+    %% ───────── Conexiones externas ─────────
+    Ctx --> SQL
+    Qdr --> QD
+    Oll --> OL
+    Pub --> RMQ

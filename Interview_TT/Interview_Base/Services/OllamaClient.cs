@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Interview_Base.Models.Interview;
 using Interview_Base.Services.Interfaces;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Interview_Base.Services;
 
-public class OllamaClient : IOllamaClient
+public class OllamaClient : IOllamaClient, IChatClient
 {
     private readonly HttpClient _http;
     private readonly ILogger<OllamaClient> _logger;
@@ -32,6 +33,69 @@ public class OllamaClient : IOllamaClient
     }
 
     public async Task<string> GenerateAsync(OllamaRequest request, CancellationToken ct = default)
+    {
+        var (content, _, _, _) = await CallOllamaAsync(request, ct);
+        return content;
+    }
+
+    // Implementación de IChatClient. Traduce ChatRequest → OllamaRequest y devuelve
+    // ChatResult con métricas (latencia, tokens) que el shadow logger necesita.
+    public async Task<ChatResult> ChatAsync(ChatRequest request, CancellationToken ct = default)
+    {
+        var ollamaReq = new OllamaRequest
+        {
+            Messages = request.Messages
+                .Select(m => new OllamaChatMessage { Role = m.Role, Content = m.Content })
+                .ToList(),
+            Options = new OllamaOptions
+            {
+                Temperature = request.Temperature,
+                MaxTokens = request.MaxTokens
+            }
+        };
+
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var (content, promptTokens, evalTokens, model) = await CallOllamaAsync(ollamaReq, ct);
+            sw.Stop();
+            return new ChatResult
+            {
+                Content = content,
+                PromptTokens = promptTokens,
+                CompletionTokens = evalTokens,
+                LatencyMs = sw.ElapsedMilliseconds,
+                Model = model
+            };
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            _logger.LogWarning(ex, "Ollama ChatAsync falló tras {Ms} ms", sw.ElapsedMilliseconds);
+            return new ChatResult
+            {
+                LatencyMs = sw.ElapsedMilliseconds,
+                Error = ex.Message
+            };
+        }
+    }
+
+    public async Task<bool> IsAvailableAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await _http.GetAsync("/api/tags", ct);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Ollama no está disponible en {BaseAddress}", _http.BaseAddress);
+            return false;
+        }
+    }
+
+    private async Task<(string Content, int? PromptTokens, int? EvalTokens, string Model)> CallOllamaAsync(
+        OllamaRequest request, CancellationToken ct)
     {
         // Aplicar configuración por defecto solo si el caller no especificó valor.
         // Usamos null como "no especificado" en vez de 0 — antes Temperature=0.0f
@@ -63,27 +127,13 @@ public class OllamaClient : IOllamaClient
                 ollamaResponse?.EvalCount,
                 ollamaResponse?.DoneReason ?? "(null)",
                 responseBody.Length > 500 ? responseBody[..500] + "…" : responseBody);
-            return string.Empty;
+            return (string.Empty, ollamaResponse?.PromptEvalCount, ollamaResponse?.EvalCount, request.Model);
         }
 
         _logger.LogInformation(
             "Respuesta de Ollama recibida: promptTokens={Prompt} evalTokens={Eval} doneReason={Reason}",
             ollamaResponse.PromptEvalCount, ollamaResponse.EvalCount, ollamaResponse.DoneReason);
 
-        return ollamaResponse.Message.Content;
-    }
-
-    public async Task<bool> IsAvailableAsync(CancellationToken ct = default)
-    {
-        try
-        {
-            var response = await _http.GetAsync("/api/tags", ct);
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Ollama no está disponible en {BaseAddress}", _http.BaseAddress);
-            return false;
-        }
+        return (ollamaResponse.Message.Content, ollamaResponse.PromptEvalCount, ollamaResponse.EvalCount, request.Model);
     }
 }

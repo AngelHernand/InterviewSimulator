@@ -1,0 +1,5 @@
+ScrapedSources
+ScrapedDocuments
+ScrapedQuestions
+ScrapingJobs
+ProcessingStatuses

@@ -1,0 +1,78 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: neutral
+---
+flowchart TB
+    %% ───────── Capa de Hosting ─────────
+    subgraph Hosting["Capa de Hosting"]
+        direction TB
+        Program["«entry»<br/>Program.cs"]
+        Orch["«orchestrator»<br/>RagPipelineOrchestrator"]
+        Program --- Orch
+    end
+
+    %% ───────── Capa de Procesamiento ─────────
+    subgraph Proc["Capa de Procesamiento"]
+        direction TB
+        Clean["«cleaner»<br/>HtmlTextCleaner"]
+        Norm["«normalizer»<br/>TextNormalizer"]
+        Lang["«detector»<br/>LanguageDetector"]
+        ChunkSvc["«service»<br/>ChunkingService"]
+        QChunk["«chunker»<br/>InterviewQuestionChunker"]
+        RChunk["«chunker»<br/>RecursiveTextChunker"]
+        Token["«util»<br/>TokenCounter"]
+        Enrich["«enricher»<br/>ChunkMetadataEnricher"]
+        ChunkSvc --- QChunk
+        ChunkSvc --- RChunk
+        ChunkSvc --- Token
+    end
+
+    %% ───────── Capa de Embeddings ─────────
+    subgraph Embed["Capa de Embeddings"]
+        direction TB
+        EmbSvc["«service»<br/>OpenAIEmbeddingService"]
+        Cache["«cache»<br/>EmbeddingCache"]
+        EmbSvc --- Cache
+    end
+
+    %% ───────── Capa de Vector Store ─────────
+    subgraph Vec["Capa de Vector Store"]
+        direction TB
+        QSvc["«service»<br/>QdrantVectorStoreService"]
+        QMgr["«manager»<br/>QdrantCollectionManager"]
+        QHC["«health»<br/>QdrantHealthCheck"]
+    end
+
+    %% ───────── Capa de Datos ─────────
+    subgraph Data["Capa de Datos"]
+        direction TB
+        Ctx["«dbcontext»<br/>RagDbContext"]
+        Status["«repository»<br/>ProcessingStatusRepository"]
+        Reader["«reader»<br/>ScrapedDataReader"]
+        Status --- Ctx
+        Reader --- Ctx
+    end
+
+    %% ───────── Recursos externos ─────────
+    DB[("InterviewSimulator<br/>SQL Server")]
+    OL[/"Ollama<br/>nomic-embed-text<br/>768 dims"/]
+    QD[("Qdrant<br/>interview_questions<br/>29 371 vectores")]
+
+    %% ───────── Relaciones entre capas ─────────
+    Orch --> Reader
+    Orch --> Clean
+    Clean --> Norm
+    Clean --> Lang
+    Orch --> ChunkSvc
+    Orch --> Enrich
+    Orch --> EmbSvc
+    Orch --> QSvc
+    Orch --> Status
+    EmbSvc --> OL
+    QSvc --> QMgr
+    QSvc --> QD
+    QMgr --> QD
+    QHC --> QD
+    Ctx --> DB

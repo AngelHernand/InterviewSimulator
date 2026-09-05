@@ -129,7 +129,7 @@ internal static class ProfileSeedData
     public static readonly ProfileInfo[] Profiles =
     {
         // ── Desarrollo de Software ──────────────────
-        new("Desarrollo de Software", "Frontend Developer", "\U0001F3A8",
+        new("Desarrollo de Software", "Frontend Developer", "",
             "Construye interfaces de usuario modernas, responsivas y accesibles para la web.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "HTML5", "CSS3", "JavaScript", "TypeScript", "React", "Angular", "Vue.js" },
@@ -139,7 +139,7 @@ internal static class ProfileSeedData
                     "PWA", "Web Performance", "SEO técnico" },
             new[] { "Meta Front-End Developer", "AWS Certified Cloud Practitioner" }),
 
-        new("Desarrollo de Software", "Backend Developer", "⚙️",
+        new("Desarrollo de Software", "Backend Developer", "",
             "Diseña APIs, lógica de negocio y persistencia de datos en el servidor.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "C#", ".NET / ASP.NET Core", "Java", "Spring Boot", "Python",
@@ -150,7 +150,7 @@ internal static class ProfileSeedData
                     "Sequelize", "Unit Testing", "Integration Testing" },
             new[] { "Oracle Certified Java", "Microsoft Azure Developer (AZ-204)", "AWS Developer Associate" }),
 
-        new("Desarrollo de Software", "Full Stack Developer", "\U0001F517",
+        new("Desarrollo de Software", "Full Stack Developer", "",
             "Combina desarrollo frontend y backend para construir aplicaciones end-to-end.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "JavaScript", "TypeScript", "React", "Node.js", "SQL Server",
@@ -160,7 +160,7 @@ internal static class ProfileSeedData
                     "HTML5", "CSS3", "Tailwind CSS", "Jest" },
             new[] { "Meta Full-Stack Engineer", "AWS Solutions Architect Associate" }),
 
-        new("Desarrollo de Software", "Mobile Developer", "\U0001F4F1",
+        new("Desarrollo de Software", "Mobile Developer", "",
             "Construye aplicaciones nativas y multiplataforma para iOS y Android.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Swift", "Kotlin", "React Native", "Flutter" },
@@ -170,7 +170,7 @@ internal static class ProfileSeedData
             new[] { "Google Associate Android Developer", "Apple Certified iOS Developer" }),
 
         // ── Datos e IA ──────────────────────────────
-        new("Datos e IA", "Data Engineer", "\U0001F527",
+        new("Datos e IA", "Data Engineer", "",
             "Diseña pipelines de datos a escala, ETL/ELT y plataformas de data warehousing.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Python", "SQL", "Apache Spark", "Apache Airflow", "ETL/ELT Pipelines", "AWS" },
@@ -179,7 +179,7 @@ internal static class ProfileSeedData
                     "Data Modeling", "Data Warehousing", "BigQuery", "Databricks" },
             new[] { "AWS Data Engineer Associate", "Azure Data Engineer (DP-203)", "Databricks Certified" }),
 
-        new("Datos e IA", "Data Scientist", "\U0001F4CA",
+        new("Datos e IA", "Data Scientist", "",
             "Aplica estadística, ML y experimentación para extraer insights de datos.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Python", "SQL", "Pandas", "NumPy", "Scikit-learn", "Jupyter Notebooks" },
@@ -187,7 +187,7 @@ internal static class ProfileSeedData
                     "Google Colab", "A/B Testing", "MLOps" },
             new[] { "Google Data Analytics", "IBM Data Science", "AWS ML Specialty" }),
 
-        new("Datos e IA", "ML / AI Engineer", "\U0001F916",
+        new("Datos e IA", "ML / AI Engineer", "",
             "Entrena, despliega y optimiza modelos de ML/IA en producción (incluye RAG y LLMs).",
             new[] { SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Python", "TensorFlow", "PyTorch", "Hugging Face Transformers",
@@ -197,7 +197,7 @@ internal static class ProfileSeedData
                     "Prompt Engineering", "Fine-tuning", "RLHF" },
             new[] { "AWS ML Specialty", "Google ML Engineer", "DeepLearning.AI Specializations" }),
 
-        new("Datos e IA", "Data Analyst / BI Analyst", "\U0001F4C8",
+        new("Datos e IA", "Data Analyst / BI Analyst", "",
             "Transforma datos en visualizaciones, reportes y decisiones de negocio.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "SQL", "Power BI", "Tableau" },
@@ -206,7 +206,7 @@ internal static class ProfileSeedData
             new[] { "Google Data Analytics", "Microsoft PL-300 (Power BI)", "Tableau Desktop Specialist" }),
 
         // ── DevOps / Cloud / SRE ────────────────────
-        new("DevOps / Cloud / SRE", "DevOps Engineer", "\U0001F501",
+        new("DevOps / Cloud / SRE", "DevOps Engineer", "",
             "Automatiza infraestructura, pipelines de entrega y operación de sistemas.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Linux", "Docker", "Kubernetes", "Terraform", "Jenkins",
@@ -216,7 +216,7 @@ internal static class ProfileSeedData
             new[] { "AWS DevOps Engineer Professional", "Azure DevOps Engineer (AZ-400)",
                     "CKA (Kubernetes)", "HashiCorp Terraform Associate" }),
 
-        new("DevOps / Cloud / SRE", "Cloud Architect", "☁️",
+        new("DevOps / Cloud / SRE", "Cloud Architect", "",
             "Diseña arquitecturas cloud escalables, seguras y bien optimizadas en costo.",
             new[] { SeniorityLevel.Senior },
             new[] { "AWS", "Azure", "GCP", "Terraform", "Kubernetes" },
@@ -224,7 +224,7 @@ internal static class ProfileSeedData
             new[] { "AWS Solutions Architect Professional", "Azure Solutions Architect (AZ-305)",
                     "GCP Professional Cloud Architect" }),
 
-        new("DevOps / Cloud / SRE", "Site Reliability Engineer (SRE)", "\U0001F4E1",
+        new("DevOps / Cloud / SRE", "Site Reliability Engineer (SRE)", "",
             "Garantiza disponibilidad, performance y observabilidad de sistemas en producción.",
             new[] { SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Linux", "Python", "Kubernetes", "Docker", "Prometheus", "Grafana",
@@ -234,7 +234,7 @@ internal static class ProfileSeedData
             new[] { "CKA", "AWS DevOps Professional", "Google SRE Certification" }),
 
         // ── Ciberseguridad ──────────────────────────
-        new("Ciberseguridad", "Security Analyst / SOC Analyst", "\U0001F6E1️",
+        new("Ciberseguridad", "Security Analyst / SOC Analyst", "",
             "Monitorea, detecta y responde a incidentes de seguridad en el SOC.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "OWASP Top 10", "MITRE ATT&CK", "Wireshark", "Linux", "Windows Server" },
@@ -242,7 +242,7 @@ internal static class ProfileSeedData
                     "NIST Cybersecurity Framework", "Threat Intelligence" },
             new[] { "CompTIA Security+", "CEH", "CISSP", "OSCP" }),
 
-        new("Ciberseguridad", "Penetration Tester / Ethical Hacker", "\U0001F3AF",
+        new("Ciberseguridad", "Penetration Tester / Ethical Hacker", "",
             "Ejecuta pruebas de intrusión autorizadas para identificar vulnerabilidades.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Kali Linux", "Burp Suite", "Metasploit", "Nmap", "OWASP Top 10", "Python" },
@@ -250,7 +250,7 @@ internal static class ProfileSeedData
                     "MITRE ATT&CK", "Social Engineering" },
             new[] { "OSCP", "CEH", "eJPT", "PNPT", "CRTO" }),
 
-        new("Ciberseguridad", "DevSecOps Engineer", "\U0001F510",
+        new("Ciberseguridad", "DevSecOps Engineer", "",
             "Integra seguridad en pipelines de CI/CD, contenedores y cloud.",
             new[] { SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Docker", "CI/CD", "OWASP Top 10" },
@@ -259,14 +259,14 @@ internal static class ProfileSeedData
                     "Certified DevSecOps Professional" }),
 
         // ── Redes e Infraestructura ─────────────────
-        new("Redes e Infraestructura", "Network Engineer", "\U0001F310",
+        new("Redes e Infraestructura", "Network Engineer", "",
             "Diseña, implementa y soporta redes LAN/WAN empresariales.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "TCP/IP", "Wireshark" },
             new[] { "Nmap", "Python", "Ansible" },
             new[] { "CCNA", "CCNP", "JNCIA", "JNCIP", "CompTIA Network+", "Fortinet NSE" }),
 
-        new("Redes e Infraestructura", "SysAdmin / Infra Engineer", "\U0001F5A5️",
+        new("Redes e Infraestructura", "SysAdmin / Infra Engineer", "",
             "Administra servidores, directorio activo, virtualización y respaldos.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Linux", "Windows Server", "Active Directory", "VMware vSphere",
@@ -275,7 +275,7 @@ internal static class ProfileSeedData
             new[] { "RHCSA", "RHCE", "MCSA Windows Server", "CompTIA Server+",
                     "LPIC-1/2", "ITIL Foundation" }),
 
-        new("Redes e Infraestructura", "Database Administrator (DBA)", "\U0001F5C4️",
+        new("Redes e Infraestructura", "Database Administrator (DBA)", "",
             "Opera, tunea y asegura bases de datos críticas en producción.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "SQL Server", "PostgreSQL", "T-SQL", "Backup & Recovery", "High Availability" },
@@ -285,14 +285,14 @@ internal static class ProfileSeedData
                     "PostgreSQL Certified" }),
 
         // ── QA / Testing ────────────────────────────
-        new("QA / Testing", "QA Tester (Manual)", "✅",
+        new("QA / Testing", "QA Tester (Manual)", "",
             "Diseña casos de prueba manuales, valida funcionalidad y gestiona bugs.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "JIRA", "Postman", "SQL", "Agile / Scrum" },
             new[] { "Confluence" },
             new[] { "ISTQB Foundation", "ISTQB Advanced" }),
 
-        new("QA / Testing", "QA Automation Engineer", "\U0001F9EA",
+        new("QA / Testing", "QA Automation Engineer", "",
             "Automatiza pruebas funcionales, de regresión y de API.",
             new[] { SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Selenium WebDriver", "Cypress", "Playwright", "Java", "Python",
@@ -301,14 +301,14 @@ internal static class ProfileSeedData
             new[] { "ISTQB Advanced Test Automation Engineer", "Selenium Certification" }),
 
         // ── ERP / Consultoría ───────────────────────
-        new("ERP / Consultoría", "SAP Consultant", "\U0001F4BC",
+        new("ERP / Consultoría", "SAP Consultant", "",
             "Implementa y configura módulos SAP para procesos de negocio.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "SAP S/4HANA", "ABAP", "SAP BTP" },
             new[] { "SAP ECC", "SAP Basis", "SAP HANA DB" },
             new[] { "SAP Certified Application Associate", "SAP Certified Technology Associate" }),
 
-        new("ERP / Consultoría", "Salesforce Developer / Admin", "⚡",
+        new("ERP / Consultoría", "Salesforce Developer / Admin", "",
             "Desarrolla y administra la plataforma Salesforce (Apex, LWC, flujos).",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Salesforce Platform", "Apex", "SOQL", "Sales Cloud" },
@@ -317,21 +317,21 @@ internal static class ProfileSeedData
                     "Salesforce Architect" }),
 
         // ── Gestión y Producto ──────────────────────
-        new("Gestión y Producto", "Project Manager / Scrum Master", "\U0001F4CB",
+        new("Gestión y Producto", "Project Manager / Scrum Master", "",
             "Planifica y guía entregas iterativas; remueve bloqueos al equipo.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Scrum", "Kanban", "JIRA", "Confluence" },
             new[] { "SAFe" },
             new[] { "PMP", "CSM", "PSM I/II", "SAFe Agilist", "ITIL Foundation" }),
 
-        new("Gestión y Producto", "Tech Lead / Engineering Manager", "\U0001F3DB️",
+        new("Gestión y Producto", "Tech Lead / Engineering Manager", "",
             "Lidera técnicamente un equipo: diseño, mentoring, roadmap y decisiones.",
             new[] { SeniorityLevel.Senior },
             new[] { "System Design", "Architecture Patterns" },
             new[] { "CI/CD", "Incident Management", "Post-mortems" },
             new[] { "AWS/Azure/GCP Solutions Architect (depende del dominio)" }),
 
-        new("Gestión y Producto", "Product Manager / Product Owner", "\U0001F9ED",
+        new("Gestión y Producto", "Product Manager / Product Owner", "",
             "Define el producto: descubrimiento, roadmap, prioridades y métricas.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "JIRA" },
@@ -339,7 +339,7 @@ internal static class ProfileSeedData
             new[] { "PSPO", "Pragmatic Institute Certified" }),
 
         // ── UX / UI Design ──────────────────────────
-        new("UX / UI Design", "UX/UI Designer", "\U0001F58C️",
+        new("UX / UI Design", "UX/UI Designer", "",
             "Investiga usuarios y diseña interfaces usables, accesibles y bellas.",
             new[] { SeniorityLevel.Junior, SeniorityLevel.Mid, SeniorityLevel.Senior },
             new[] { "Figma", "Prototyping", "Wireframing", "Design Systems",

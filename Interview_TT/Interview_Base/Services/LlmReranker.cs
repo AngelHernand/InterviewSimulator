@@ -7,30 +7,30 @@ using Microsoft.Extensions.Logging;
 
 namespace Interview_Base.Services;
 
-// Re-ranker LLM-as-judge: usa el mismo llama3.1:8b que ya corre en Ollama
-// para re-ordenar los candidatos de Qdrant por relevancia al query.
+// Re-ranker LLM-as-judge: ordena los candidatos de Qdrant por relevancia al
+// query usando una sola llamada al chat client.
 //
 // Flujo típico desde InterviewService:
 //   1) Qdrant devuelve N = topK * PoolMultiplier candidatos (ej. 40).
-//   2) Este reranker los ordena por relevancia usando una sola llamada a Ollama.
+//   2) Este reranker los ordena por relevancia usando una sola llamada al LLM.
 //   3) Se quedan los topK (ej. 10) — esos son los que van al system prompt.
 //
 // Failure modes (tolerados):
-//   - Ollama cae o devuelve JSON inválido → retornamos orden original.
+//   - LLM cae o devuelve JSON inválido → retornamos orden original.
 //   - El LLM devuelve menos índices que topK → se rellena con los originales.
 //   - El LLM devuelve índices fuera de rango o duplicados → se filtran.
 public class LlmReranker : IChunkReranker
 {
-    private readonly IOllamaClient _ollama;
+    private readonly IChatClient _chat;
     private readonly ILogger<LlmReranker> _logger;
     private readonly bool _enabled;
     private readonly int _maxChunkChars;
 
     public bool Enabled => _enabled;
 
-    public LlmReranker(IOllamaClient ollama, IConfiguration config, ILogger<LlmReranker> logger)
+    public LlmReranker(IChatClient chat, IConfiguration config, ILogger<LlmReranker> logger)
     {
-        _ollama = ollama;
+        _chat = chat;
         _logger = logger;
         _enabled = !bool.TryParse(config["Interview:Reranking:Enabled"], out var e) || e;  // default true
         _maxChunkChars = int.TryParse(config["Interview:Reranking:MaxChunkChars"], out var mc) ? mc : 300;
@@ -49,9 +49,9 @@ public class LlmReranker : IChunkReranker
         {
             var prompt = BuildRerankPrompt(query, candidates);
 
-            var response = await _ollama.GenerateAsync(new OllamaRequest
+            var result = await _chat.ChatAsync(new ChatRequest
             {
-                Messages = new List<OllamaChatMessage>
+                Messages = new List<ChatMessage>
                 {
                     new()
                     {
@@ -60,9 +60,12 @@ public class LlmReranker : IChunkReranker
                     },
                     new() { Role = "user", Content = prompt }
                 },
-                Options = new OllamaOptions { Temperature = 0.0f, MaxTokens = 512 }
-            });
+                Temperature = 0.0f,
+                MaxTokens = 512,
+                Stage = "rerank"
+            }, ct);
 
+            var response = result.Content;
             var indices = ParseIndices(response, candidates.Count);
             if (indices.Count == 0)
             {

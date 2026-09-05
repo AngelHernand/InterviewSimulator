@@ -1,0 +1,65 @@
+---
+title: Motor de IA — Parte 3 / Finalización y evaluación
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor C as Candidato
+    participant API as :InterviewController
+    participant S as :InterviewService
+    participant Ol as :OllamaClient
+    participant DB as «DB»<br/>UsersDB
+
+    C->>+API: POST /api/interviews/{id}/end
+    API->>+S: EndInterviewAsync(sessionId)
+
+    S->>+DB: cargar sesión + historial completo
+    DB-->>-S: session + messages[]
+
+    alt sesión ya evaluada (idempotente)
+        S->>DB: cargar evaluación previa
+        DB-->>S: evaluation
+        S-->>API: 200 + evaluación existente
+    else sesión sin evaluar
+
+        S->>S: BuildEvaluationPrompt<br/>(rúbrica + historial completo)
+
+        Note over S: Llamada al LLM con parseo robusto
+
+        loop hasta 3 intentos
+            S->>+Ol: chat([system_eval, conversation])<br/>temp=0.3, timeout=300s
+            Ol-->>-S: respuesta (texto + JSON esperado)
+
+            S->>S: extraer JSON de la respuesta<br/>(regex tolerante)
+
+            alt JSON parseado correctamente
+                Note over S: break del loop
+            else JSON inválido
+                S->>S: registrar intento fallido
+            end
+        end
+
+        alt los 3 intentos fallaron
+            S->>S: construir payload de fallback<br/>(puntuación 0, "evaluación no disponible")
+        end
+
+        Note over S: Persistir evaluación
+
+        S->>+DB: BEGIN TX<br/>UPDATE InterviewSession<br/>SET Estado='Finalizada',<br/>FechaFin=NOW<br/>INSERT InterviewEvaluation<br/>(score, fortalezas, mejoras,<br/>recomendación: Apto/ConReservas/NoApto)
+        DB-->>-S: COMMIT
+
+        S->>S: PublishSafeAsync(SesionFinalizada)
+        S-->>-API: ApiResponseDto<InterviewEvaluationDto>
+    end
+
+    API-->>-C: 200 OK + evaluación completa

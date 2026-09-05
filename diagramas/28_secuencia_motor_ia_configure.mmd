@@ -1,0 +1,72 @@
+---
+title: Motor de IA — Parte 1 / Configuración de la entrevista
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    actor C as Candidato
+    participant API as :InterviewController
+    participant S as :InterviewService<br/>(orquestador)
+    participant Qd as :QdrantSearchClient
+    participant Rr as :LlmReranker
+    participant Bp as :BehavioralQuestionProvider
+    participant Ol as :OllamaClient
+    participant DB as «DB»<br/>UsersDB
+
+    C->>+API: POST /api/interviews/configure<br/>{profileId, level, techIds[]}
+    API->>API: validar DTO (FluentValidation)
+    API->>+S: ConfigureInterviewAsync(userId, dto)
+
+    S->>+DB: cargar Profile, Level, Technologies
+    DB-->>-S: profile + techs
+
+    Note over S: Recuperación de preguntas técnicas
+
+    S->>+Qd: ScrollAsync(filters, topK × PoolMultiplier)
+    Qd-->>-S: 40 candidatos (sobre-fetch ×4)
+
+    S->>S: shuffle aleatorio
+
+    alt Reranking habilitado (default)
+        S->>+Rr: RerankAsync(40 candidatos, topK=10)
+        Rr->>+Ol: chat temp=0.0<br/>"ordena estos chunks 1..N"
+        Ol-->>-Rr: JSON [3,7,1,9,...]
+        alt JSON válido
+            Rr-->>S: 10 chunks reordenados
+        else JSON inválido / LLM falla
+            Rr-->>S: 10 chunks (orden Qdrant original)
+        end
+        deactivate Rr
+    else Reranking deshabilitado
+        S->>S: tomar primeros 10
+    end
+
+    Note over S: Recuperación de preguntas conductuales
+
+    S->>+Bp: GetStratifiedSampleAsync(5)
+    Bp->>DB: SELECT * FROM BehavioralQuestions
+    Bp-->>-S: 5 preguntas (1 por categoría)
+
+    Note over S: Construcción del prompt + opener
+
+    S->>S: BuildSystemPromptForProfile()<br/>(profile + level + techs +<br/>10 técnicas + 5 conductuales)
+
+    S->>+Ol: chat([system, kickoff_user])<br/>temp=0.7, num_ctx=16384
+    Ol-->>-S: mensaje opener (T1)
+
+    S->>+DB: BEGIN TX<br/>INSERT InterviewSession<br/>INSERT InterviewMessage (opener)
+    DB-->>-S: COMMIT
+
+    S->>S: PublishSafeAsync(EntrevistaIniciada)
+    S-->>-API: ApiResponseDto<InterviewSessionDto>
+    API-->>-C: 200 OK + sesión + primer mensaje

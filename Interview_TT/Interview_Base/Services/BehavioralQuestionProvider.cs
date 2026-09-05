@@ -19,26 +19,69 @@ public class BehavioralQuestionProvider : IBehavioralQuestionProvider
 
     public async Task<List<BehavioralQuestionContext>> GetRandomQuestionsAsync(int count, string? difficulty = null)
     {
-        var query = _context.BehavioralQuestions
-            .Where(q => q.IsActive)
-            .AsQueryable();
+        // Estrategia: una sola CATEGORÍA por entrevista (todas las behaviorals
+        // versan sobre el mismo tema → coherencia interna). Entre entrevistas,
+        // rota la categoría → variedad. Misma dificultad siempre.
+        //
+        // Pasos:
+        // 1) Listar categorías con preguntas al nivel pedido (con su conteo).
+        // 2) Preferir categorías con >= count preguntas. Si las hay, elegir una al azar.
+        // 3) Si ninguna alcanza (típico en Senior), elegir la más "rica" y luego
+        //    rellenar el faltante con random de OTRAS categorías al mismo nivel.
 
+        var baseQuery = _context.BehavioralQuestions.Where(q => q.IsActive);
         if (!string.IsNullOrWhiteSpace(difficulty))
-            query = query.Where(q => q.Difficulty == difficulty);
+            baseQuery = baseQuery.Where(q => q.Difficulty == difficulty);
 
-        // Muestreo estratificado: 1 por categoría, luego tomar N al azar
-        var onePerCategory = await query
+        var categoryCounts = await baseQuery
             .GroupBy(q => q.Category)
-            .Select(g => g.OrderBy(_ => EF.Functions.Random()).First())
+            .Select(g => new { Category = g.Key, Count = g.Count() })
             .ToListAsync();
 
-        var selectedIds = onePerCategory
-            .OrderBy(_ => Random.Shared.Next())
+        if (categoryCounts.Count == 0)
+        {
+            _logger.LogWarning("Behaviorals: sin categorías disponibles a nivel {Difficulty}", difficulty ?? "todas");
+            return new List<BehavioralQuestionContext>();
+        }
+
+        // Selección de categoría
+        string chosenCategory;
+        var ricas = categoryCounts.Where(c => c.Count >= count).ToList();
+        if (ricas.Count > 0)
+        {
+            chosenCategory = ricas[Random.Shared.Next(ricas.Count)].Category;
+        }
+        else
+        {
+            chosenCategory = categoryCounts
+                .OrderByDescending(c => c.Count)
+                .First().Category;
+        }
+
+        // Tomar hasta count preguntas de la categoría escogida
+        var selectedIds = await baseQuery
+            .Where(q => q.Category == chosenCategory)
+            .OrderBy(_ => EF.Functions.Random())
             .Take(count)
             .Select(q => q.Id)
-            .ToList();
+            .ToListAsync();
 
-        // Cargar con includes
+        var fueFallback = false;
+        if (selectedIds.Count < count)
+        {
+            // Rellenar el faltante con preguntas random de otras categorías al
+            // mismo nivel. Solo se activa en Senior (o niveles con poca densidad).
+            fueFallback = true;
+            var faltan = count - selectedIds.Count;
+            var extraIds = await baseQuery
+                .Where(q => q.Category != chosenCategory && !selectedIds.Contains(q.Id))
+                .OrderBy(_ => EF.Functions.Random())
+                .Take(faltan)
+                .Select(q => q.Id)
+                .ToListAsync();
+            selectedIds.AddRange(extraIds);
+        }
+
         var questions = await _context.BehavioralQuestions
             .Where(q => selectedIds.Contains(q.Id))
             .Include(q => q.EvaluationCriteria.OrderBy(e => e.OrderIndex))
@@ -46,8 +89,9 @@ public class BehavioralQuestionProvider : IBehavioralQuestionProvider
             .AsNoTracking()
             .ToListAsync();
 
-        _logger.LogInformation("Se obtuvieron {Count} preguntas behavioral (dificultad: {Difficulty})",
-            questions.Count, difficulty ?? "todas");
+        _logger.LogInformation(
+            "Behaviorals: {Count} preguntas (categoría escogida: '{Category}', dificultad: {Difficulty}, fallback: {Fallback})",
+            questions.Count, chosenCategory, difficulty ?? "todas", fueFallback);
 
         return questions.Select(q => new BehavioralQuestionContext
         {

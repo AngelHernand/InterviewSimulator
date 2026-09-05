@@ -1,0 +1,53 @@
+---
+title: Scraping — Parte 2 / Clasificación, deduplicación y persistencia
+config:
+  theme: neutral
+  themeVariables:
+    fontSize: 17px
+  sequence:
+    actorMargin: 80
+    boxMargin: 18
+    messageMargin: 45
+    mirrorActors: true
+    showSequenceNumbers: true
+    wrap: true
+---
+sequenceDiagram
+    autonumber
+    participant O as :ScrapingOrchestrator
+    participant C as :ContentClassifier
+    participant R as :ScrapedDataRepository
+    participant CR as :CatalogReconciler
+    participant DB as «DB»<br/>InterviewSimulator
+    participant UDB as «DB»<br/>UsersDB
+
+    Note over O: Recibe List<ScrapedItem><br/>desde la Parte 1
+
+    loop por cada item extraído
+        O->>+C: Classify(text)
+        C-->>-O: {category, technology, difficulty}
+
+        O->>O: SHA-256(textoNormalizado)
+
+        alt hash ya existe
+            O->>+R: MarkDuplicateAsync(hash, originalId)
+            R->>DB: UPDATE IsDuplicate=1,<br/>DuplicateOfId=originalId
+            R-->>-O: void
+        else hash nuevo
+            O->>+R: AddQuestionAsync(item)
+            R->>DB: INSERT INTO ScrapedQuestions
+            R-->>-O: newId
+        end
+    end
+
+    O->>+R: InsertJobAsync(sourceId, stats)
+    R->>DB: INSERT INTO ScrapingJobs
+    R-->>-O: jobId
+
+    opt CatalogReconciliation.UpdateCatalogAfterScraping = true
+        O->>+CR: ReconcileAsync(seenTechnologies)
+        CR->>UDB: UPDATE Technologies SET<br/>IsScraped=1, LastScrapedAt=NOW
+        CR-->>-O: count
+    end
+
+    Note over O: Fin de la sesión de scraping

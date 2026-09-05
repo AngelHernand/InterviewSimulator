@@ -169,7 +169,7 @@ export default function InterviewSetup() {
           )}
           {selectedProfile && (
             <span className="px-2 py-1 rounded bg-neutral-100">
-              Perfil: <strong>{selectedProfile.icon} {selectedProfile.name}</strong>
+              Perfil: <strong>{selectedProfile.name}</strong>
             </span>
           )}
           {step >= STEP_STACK && (
@@ -325,8 +325,7 @@ function StepProfiles({ profiles, loading, onBack, onPick }) {
               onClick={() => onPick(p.id)}
               className="p-3 rounded-lg border-2 border-neutral-200 hover:border-primary-400 hover:bg-primary-50/40 transition-all text-left"
             >
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xl">{p.icon}</span>
+              <div className="mb-1">
                 <span className="text-sm font-semibold text-neutral-900">{p.name}</span>
               </div>
               <p className="text-[11px] text-neutral-500 line-clamp-2">{p.description}</p>
@@ -406,11 +405,6 @@ function StepStack({ profile, level, stack, loading, selectedTechIds, onToggle, 
     );
   }
 
-  const allTechs = [
-    ...stack.coreTechnologies,
-    ...stack.complementaryTechnologies,
-  ];
-  const hasUnScraped = allTechs.some((t) => selectedTechIds.has(t.id) && !t.isScraped);
   const selectedCount = selectedTechIds.size;
 
   return (
@@ -441,12 +435,6 @@ function StepStack({ profile, level, stack, loading, selectedTechIds, onToggle, 
         onToggle={onToggle}
         accent="neutral"
       />
-
-      {hasUnScraped && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-800">
-          Algunas de las tecnologías seleccionadas aún no tienen contenido indexado — la entrevista usará el conocimiento base del modelo.
-        </div>
-      )}
 
       <button
         onClick={onStart}

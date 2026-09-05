@@ -1,0 +1,69 @@
+---
+config:
+  layout: elk
+  look: classic
+  theme: neutral
+---
+flowchart TB
+    %% ───────── Capa de Hosting ─────────
+    subgraph Hosting["Capa de Hosting"]
+        direction TB
+        Program["«entry»<br/>Program.cs"]
+        Worker["«BackgroundService»<br/>ScrapingWorker"]
+        Program --- Worker
+    end
+
+    %% ───────── Capa de Orquestación ─────────
+    subgraph Orq["Capa de Orquestación"]
+        direction TB
+        Orch["«orchestrator»<br/>ScrapingOrchestrator"]
+    end
+
+    %% ───────── Capa de Scrapers ─────────
+    subgraph Scrapers["Capa de Scrapers"]
+        direction TB
+        Base["«abstract»<br/>BaseScraper"]
+        DevTo["«scraper»<br/>DevToScraper"]
+        Leet["«scraper»<br/>LeetCodeScraper"]
+        SO["«scraper»<br/>StackOverflowScraper"]
+        N["«scraper»<br/>+ 29 más"]
+        Base --- DevTo
+        Base --- Leet
+        Base --- SO
+        Base --- N
+    end
+
+    %% ───────── Capa de Clasificación ─────────
+    subgraph Class["Capa de Clasificación"]
+        direction TB
+        KW["«classifier»<br/>KeywordClassifier"]
+        CT["«classifier»<br/>ContentClassifier"]
+    end
+
+    %% ───────── Capa de Datos ─────────
+    subgraph Data["Capa de Datos"]
+        direction TB
+        Repo["«repository»<br/>ScrapedDataRepository"]
+        BRepo["«repository»<br/>BehavioralQuestionRepository"]
+        Recon["«reconciler»<br/>CatalogReconciler"]
+        Ctx["«dbcontext»<br/>ScrapingDbContext"]
+        CCtx["«dbcontext»<br/>CatalogDbContext"]
+        Repo --- Ctx
+        BRepo --- Ctx
+        Recon --- CCtx
+    end
+
+    %% ───────── Bases de datos ─────────
+    DB[("InterviewSimulator<br/>SQL Server")]
+    UDB[("UsersDB<br/>SQL Server")]
+
+    %% ───────── Relaciones entre capas ─────────
+    Worker --> Orch
+    Orch --> Base
+    Orch --> KW
+    Orch --> CT
+    Orch --> Repo
+    Orch --> BRepo
+    Orch --> Recon
+    Ctx --> DB
+    CCtx --> UDB

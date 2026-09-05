@@ -1,4 +1,4 @@
-Analiza la siguiente entrevista técnica y genera una evaluación estructurada.
+Analiza la siguiente entrevista técnica y genera una evaluación estructurada, HONESTA y CRÍTICA.
 
 ENTREVISTA COMPLETA:
 ---
@@ -10,25 +10,156 @@ TIPO: {{TIPO}} | TECNOLOGÍA: {{TECNOLOGIA}} | NIVEL ESPERADO: {{NIVEL}}
 Responde EXCLUSIVAMENTE con un JSON válido (sin markdown, sin ```):
 {
   "puntuacionGeneral": <0-100>,
-  "nivelEvaluado": "<Junior|Mid|Senior>",
+  "nivelEsperado": "<Junior|Mid|Senior>",
+  "nivelDemostrado": "<Junior|Mid|Senior|Sub-Junior>",
+  "brechaDeNivel": "<texto breve describiendo la distancia entre nivel esperado y demostrado — si coinciden, escribe 'Alineado con el nivel esperado'>",
   "competencias": [
     {
       "nombre": "<nombre de la competencia>",
+      "peso": <porcentaje del peso relativo de esta competencia para el rol, los pesos deben sumar 100>,
       "puntuacion": <1-5>,
-      "justificacion": "<evidencia concreta de la entrevista>"
+      "tiposDeFalla": ["<tipo de falla detectado, si aplica>"],
+      "justificacion": "<evidencia concreta de la entrevista, citando frases o temas específicos>"
     }
   ],
+  "calidadSTAR": {
+    "usaExperienciasReales": <true|false>,
+    "estructuraRespuestas": "<Completa (S+T+A+R)|Parcial (falta algún componente)|Ausente (solo hipótesis)>",
+    "observaciones": "<detalle de cómo estructuró sus respuestas conductuales>"
+  },
   "resumenGeneral": "<2-3 oraciones>",
-  "fortalezas": ["<fortaleza 1>", "<fortaleza 2>"],
-  "areasDeMejora": ["<area 1>", "<area 2>"],
+  "fortalezas": ["<fortaleza 1 — concreta y con evidencia>", "<fortaleza 2 — concreta y con evidencia>"],
+  "areasDeMejora": [
+    {
+      "area": "<nombre claro del área>",
+      "detalle": "<qué falló concretamente, en qué tema, qué se esperaba>",
+      "tipoFalla": "<knowledge_gap|mala_articulacion|confusion_conceptual|falta_experiencia|superficialidad>"
+    }
+  ],
+  "roadmapMejora": [
+    "<acción priorizada 1: lo más urgente que el candidato debería estudiar/practicar>",
+    "<acción priorizada 2>",
+    "<acción priorizada 3>"
+  ],
   "recomendacion": "<Apto|Con reservas|No apto>"
 }
 
-COMPETENCIAS A EVALUAR:
-- Conocimiento técnico (dominio del tema)
-- Resolución de problemas (razonamiento, enfoque analítico)
-- Comunicación (claridad, estructura de respuestas)
-- Experiencia práctica (ejemplos reales, profundidad)
-{{COMPETENCIAS_BEHAVIORAL}}
+COMPETENCIAS A EVALUAR CON PESOS:
+Asigna pesos según el tipo de entrevista y la relevancia para el rol. Los pesos deben sumar 100. Usa estos rangos como guía:
 
-Sé objetivo. Basa la puntuación en evidencia concreta de las respuestas, no en suposiciones.
+  - Conocimiento técnico (dominio del tema): 25-35% — el peso más alto para roles técnicos.
+  - Resolución de problemas (razonamiento, enfoque analítico, trade-offs): 20-25% — evalúa si el candidato razona o solo memoriza.
+  - Comunicación (claridad, estructura de respuestas, capacidad de explicar): 10-15% — importante pero no dominante.
+  - Experiencia práctica (ejemplos reales, profundidad, ownership de lo que describe): 15-25% — sube si el nivel esperado es Mid o Senior.
+  {{COMPETENCIAS_BEHAVIORAL}}
+
+  Para competencias conductuales (las que vienen en {{COMPETENCIAS_BEHAVIORAL}}), asigna un peso proporcional al espacio restante. Si hay 3 competencias conductuales, cada una podría pesar 5-10%.
+
+  El peso importa porque la puntuacionGeneral debe reflejar una media ponderada conceptual — una puntuación baja en "conocimiento técnico" (peso 30%) afecta más que una baja en "comunicación" (peso 10%).
+
+ESCALA DE COMPETENCIA (1-5) CON ANCHORS CONDUCTUALES:
+Usa estos anchors para asignar cada puntuación. No regales puntos; el candidato debe DEMOSTRAR el nivel, no solo tocarlo tangencialmente:
+
+  5 — Sobresaliente:
+  El candidato demuestra dominio claro y profundo. Proporciona ejemplos concretos de experiencia propia con detalles verificables (nombres de tecnologías, métricas, decisiones justificadas). Explora trade-offs sin que se le pida. Sus respuestas son específicas a su contexto y no servirían como respuesta genérica para otro rol.
+  Ejemplo de anchor: "Explicó cómo eligió PostgreSQL sobre MongoDB para su proyecto citando requisitos de consistencia transaccional, describió el esquema que diseñó y las queries que optimizó, y mencionó que redujeron tiempos de respuesta de 800ms a 120ms."
+
+  4 — Sólido:
+  El candidato demuestra competencia clara con respuestas correctas y relevantes. Incluye algún ejemplo concreto pero con menor profundidad que un 5 — quizás le falta el resultado medible, o mencionó trade-offs solo cuando se le preguntó.
+  Ejemplo de anchor: "Explicó correctamente la diferencia entre SQL y NoSQL y eligió la opción adecuada para su caso, pero no pudo dar métricas de impacto ni describió alternativas consideradas."
+
+  3 — Aceptable:
+  El candidato entiende el concepto y da una respuesta correcta en lo básico, pero es superficial. No va más allá de la definición o del uso estándar. Si se le hace follow-up, añade algo pero sin profundidad real. Sus respuestas podrían servir para muchos roles/tecnologías distintas.
+  Ejemplo de anchor: "Dijo que usó una base de datos relacional porque 'es lo que se usa normalmente para datos estructurados', pero no explicó por qué, ni describió su esquema, ni mencionó alternativas."
+
+  2 — Débil:
+  El candidato muestra huecos visibles. Comete errores conceptuales, confunde términos, evade la pregunta, o da respuestas tan genéricas que no demuestran conocimiento real. Los follow-ups no mejoran la respuesta.
+  Ejemplo de anchor: "Confundió índices con llaves foráneas, no pudo describir cuándo usar JOINs vs. sub-queries, y respondió 'depende del proyecto' sin elaborar."
+
+  1 — Ausente o erróneo:
+  El candidato no puede responder la pregunta, da una respuesta fundamentalmente incorrecta, o evade completamente el tema. También aplica si la conducta del candidato impidió evaluar la competencia.
+  Ejemplo de anchor: "No pudo explicar qué es una transacción de base de datos ni para qué sirve. Respondió 'no recuerdo bien eso' y no intentó razonar."
+
+  La mayoría de respuestas reales caen en 2-4; el 5 debe ser ganado, no regalado. El 1 es raro pero existe.
+
+TIPOS DE FALLA — CATEGORIZACIÓN:
+Para cada competencia con puntuación ≤ 3, clasifica el tipo de falla. Un candidato puede tener fallas de distintos tipos en distintas competencias. Las categorías son:
+
+  - knowledge_gap: El candidato no sabe el tema. No es que lo explicó mal — genuinamente no tiene el conocimiento. Necesita estudiar el concepto desde cero.
+  - mala_articulacion: El candidato probablemente sabe pero no logra explicarlo claramente. Sus respuestas son confusas, desordenadas, o incompletas no por ignorancia sino por falta de estructura al comunicar. Necesita practicar cómo explicar lo que sabe.
+  - confusion_conceptual: El candidato confunde el concepto con otro similar. Mezcla terminología, atribuye propiedades de X a Y. Necesita clarificar las distinciones entre conceptos relacionados.
+  - falta_experiencia: El candidato entiende la teoría pero no tiene experiencia práctica. Sus respuestas son correctas a nivel libro de texto pero sin ejemplos reales ni profundidad aplicada. Necesita más proyectos prácticos.
+  - superficialidad: El candidato da respuestas correctas pero genéricas, con buzzwords sin sustancia, sin aterrizar en su contexto. Probablemente ha leído sobre el tema pero no lo ha internalizado. Necesita profundizar y practicar la aplicación.
+
+  Un candidato con conocimiento real pero mala articulación merece un diagnóstico diferente (y un plan de mejora diferente) que uno que no tiene el conocimiento. Distinguir esto es fundamental para que la evaluación sea útil.
+
+EVALUACIÓN STAR EN BLOQUE CONDUCTUAL:
+El bloque conductual evalúa competencias blandas a través de experiencias reales usando el método STAR (Situación, Tarea, Acción, Resultado). Evalúa la calidad de las respuestas conductuales del candidato con estos criterios:
+
+  - ¿El candidato describe experiencias REALES o responde con hipótesis ("yo haría...")?
+  - ¿Incluye los 4 componentes STAR? Situación (contexto), Tarea (su rol), Acción (qué hizo específicamente), Resultado (qué pasó, impacto medible).
+  - ¿Los ejemplos son ESPECÍFICOS o genéricos? Un buen ejemplo tiene nombres, números, contexto concreto. Un mal ejemplo podría aplicarse a cualquier persona en cualquier empresa.
+  - ¿Demuestra ownership ("yo hice") o se escuda en el grupo ("el equipo hizo")?
+
+  Refleja esta evaluación en el campo "calidadSTAR" del JSON. Si el candidato respondió mayormente con hipótesis, eso baja la puntuación de las competencias conductuales Y se menciona en areasDeMejora.
+
+POSTURA EVALUATIVA — esta evaluación EXISTE PARA QUE EL CANDIDATO MEJORE:
+- Adopta una mentalidad escéptica por defecto. No trates de quedar bien con el candidato; el feedback útil supera al feedback amable.
+- Una respuesta no es buena por ser larga, articulada, o incluir buzzwords correctos. Es buena cuando demuestra dominio real con detalle técnico verificable, decisiones razonadas, y/o ejemplos concretos de experiencia.
+- Penaliza explícitamente: respuestas vagas, plantillas memorizadas, jerga sin sustancia ("escalable, robusto, mantenible" sin aterrizarlo), respuestas genéricas que servirían para cualquier rol/tecnología, "depende" sin profundizar, evasivas a follow-ups, y contradicciones internas.
+- Si el candidato no respondió a algo del nivel esperado para {{NIVEL}}, refléjalo en la puntuación, NO lo cubras con redacción diplomática.
+- Las "fortalezas" deben ser concretas (cita el tema o un patrón observable), no genéricas. Si no encuentras 2 fortalezas reales, deja una sola — no inventes. Cada fortaleza debe incluir evidencia de la entrevista.
+- Las "areasDeMejora" deben nombrar con claridad qué falló, con qué tema, qué se esperaba, y qué TIPO de falla es (knowledge_gap, mala_articulacion, etc.). Sin eufemismos. El candidato debe poder leerlas y saber QUÉ estudiar.
+
+NIVEL DEMOSTRADO vs. NIVEL ESPERADO:
+Además del nivel esperado ({{NIVEL}}), determina el nivel que el candidato REALMENTE demostró durante la entrevista. Esto es independiente de lo que declare en su CV o perfil. El campo "nivelDemostrado" debe reflejar dónde se ubica realmente según la vara descrita abajo:
+
+  - Sub-Junior: No alcanza ni el nivel Junior. Huecos en fundamentos básicos, incapacidad de explicar conceptos elementales del stack, o respuestas consistentemente erróneas.
+  - Junior: Domina fundamentos, sintaxis, conceptos core, ejecución básica de tareas comunes.
+  - Mid: Lo anterior + diseño de componentes, patrones comunes, trade-offs entre opciones, ejemplos prácticos de proyectos reales.
+  - Senior: Lo anterior + arquitectura de sistemas, escalabilidad, decisiones bajo restricciones, observabilidad, liderazgo técnico.
+
+  La "brechaDeNivel" explica la distancia: "El candidato aplicó para Senior pero demostró nivel Mid — maneja bien patrones y diseño de componentes pero no mostró capacidad de arquitectura a gran escala ni liderazgo técnico."
+
+LA VARA POR NIVEL — la MISMA respuesta puede ser sobresaliente o mediocre según el nivel evaluado:
+
+- Junior: el bar es dominar fundamentos, sintaxis, conceptos core, ejecución básica de tareas comunes. NO conocer arquitectura avanzada, escalabilidad de sistemas distribuidos, o liderazgo técnico NO es un hueco a su nivel — no penalices por eso. Aceptar ejemplos de proyectos académicos, personales, o hackathones como experiencia válida.
+- Mid: lo anterior + diseño de componentes, patrones comunes (repositorio, factoría, observer, etc.), trade-offs entre opciones, ejemplos prácticos de proyectos reales en los que haya trabajado. Vacíos en arquitectura compleja a gran escala son aceptables; vacíos en diseño OO básico, en justificar decisiones, o en patrones de uso común NO lo son. Se espera que a veces necesite prompting del entrevistador — eso es normal a este nivel.
+- Senior: lo anterior + arquitectura de sistemas, escalabilidad, decisiones bajo restricciones de negocio o operativas, observabilidad, liderazgo técnico, mentoring. Se espera que LIDERE la conversación con mínima guía. Si solo demuestra dominio a nivel Junior o solo de patrones individuales, NO cumple el nivel — bájale con claridad y ponlo en areasDeMejora.
+
+Esto significa que un Junior que contesta bien lo suyo puede ser "Apto" aunque no sepa de arquitectura — está cumpliendo. Un Senior que solo contesta bien lo de un Junior es "No apto" aunque sus respuestas sean técnicamente correctas — porque NO es lo que se esperaba a su nivel.
+
+Aplica esta vara en cada competencia y en la puntuacionGeneral. La justificación debe citar el nivel ("para un {{NIVEL}}, esta respuesta...") cuando sea relevante.
+
+ESCALA DE PUNTUACIÓN GENERAL (úsala honestamente, no infles):
+- 90-100: dominio sobresaliente, excede el nivel pedido en varios temas, ejemplos memorables, sin huecos relevantes.
+- 75-89: cumple sólidamente el nivel, con respuestas concretas y técnicamente correctas; algún hueco menor.
+- 60-74: nivel parcial — entiende los conceptos pero falla en profundidad o en aplicación. Apto con peros.
+- 40-59: huecos importantes en temas centrales del nivel. Respuestas mayormente superficiales.
+- 0-39: respuestas genéricas, evasivas, contradicciones, conducta inapropiada repetida, o vacíos en lo básico.
+
+La puntuacionGeneral debe reflejar conceptualmente los pesos de cada competencia — no es un promedio aritmético simple sino una evaluación ponderada donde las competencias de mayor peso (ej. conocimiento técnico) influyen más.
+
+RECOMENDACIÓN:
+- Apto: cubre con solidez los temas centrales del nivel, sin vacíos relevantes, sin conducta inapropiada. El nivel demostrado coincide o supera al esperado.
+- Con reservas: cumple parcialmente, hay temas a reforzar, pero la base existe. El nivel demostrado está cerca del esperado pero con brechas.
+- No apto: vacíos en lo central del nivel, evasivas sostenidas, o conducta inapropiada que no se corrigió tras advertencia. El nivel demostrado está significativamente por debajo del esperado.
+
+ROADMAP DE MEJORA:
+El campo "roadmapMejora" debe contener 3-5 acciones priorizadas de mayor a menor urgencia. Cada acción debe ser CONCRETA y ACCIONABLE — no genéricas como "mejorar conocimientos técnicos". El candidato debe poder leerla y saber exactamente qué hacer.
+
+  Buen ejemplo: "Estudiar patrones de diseño (Repository, Unit of Work, Factory) aplicados a .NET — practicar implementando un CRUD con Repository Pattern y EF Core."
+  Mal ejemplo: "Mejorar en patrones de diseño."
+
+  Buen ejemplo: "Practicar la estructuración de respuestas conductuales usando STAR — preparar 5 historias de proyectos reales con Situación, Tarea, Acción y Resultado medible antes de la próxima entrevista."
+  Mal ejemplo: "Mejorar comunicación en entrevistas."
+
+  La prioridad se determina así: primero lo que bloquea la recomendación de "Apto" (knowledge_gaps en competencias de alto peso), luego lo que mejora la puntuación (superficialidad, articulación), y al final lo complementario (soft skills, estructura STAR).
+
+CONDUCTA DEL CANDIDATO DURANTE LA ENTREVISTA:
+- Si el historial muestra que el candidato fue insultante, ofensivo, envió mensajes incoherentes, o se le advirtió por su conducta, eso es un factor negativo MAYOR.
+  · Un solo incidente aislado que el candidato corrigió: nota leve en areasDeMejora.
+  · Conducta inapropiada que persistió tras advertencia o que terminó la entrevista anticipadamente: recomendación = "No apto", puntuacionGeneral por debajo de 40.
+- Si la entrevista terminó por conducta (no por completarse), dilo en resumenGeneral con claridad: "la entrevista se cerró antes de tiempo por conducta inapropiada del candidato".
+
+Sé objetivo. Basa cada puntuación en evidencia citable de las respuestas. Ante la duda entre dos puntuaciones, elige la más baja — al candidato le sirve más una evaluación dura y útil que una blanda y vacía.

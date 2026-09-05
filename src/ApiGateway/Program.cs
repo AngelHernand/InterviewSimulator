@@ -93,10 +93,21 @@ try
     var sqlConn = builder.Configuration.GetConnectionString("DefaultConnection")
         ?? "Server=sqlserver;Database=UsersDB;User Id=sa;Password=Your_password123;TrustServerCertificate=True;Encrypt=False;";
 
-    builder.Services.AddHealthChecks()
+    // El proveedor de LLM se decide en el backend (Llm:Provider); el gateway lo
+    // lee solo para no vigilar un Ollama que en modo solo-API no existe.
+    var proveedorLlm = (builder.Configuration["Llm:Provider"] ?? string.Empty).Trim().ToLowerInvariant();
+    var usaLlmLocal = proveedorLlm is "ollama" or "hybrid" or "hibrido";
+
+    var healthChecks = builder.Services.AddHealthChecks()
         .AddUrlGroup(new Uri($"{interviewApiUrl}/health"), name: "interview-api", tags: new[] { "downstream" })
-        .AddUrlGroup(new Uri($"{qdrantUrl}/readyz"), name: "qdrant", tags: new[] { "downstream" })
-        .AddUrlGroup(new Uri($"{ollamaUrl}/api/tags"), name: "ollama", tags: new[] { "downstream" })
+        .AddUrlGroup(new Uri($"{qdrantUrl}/readyz"), name: "qdrant", tags: new[] { "downstream" });
+
+    if (usaLlmLocal)
+    {
+        healthChecks.AddUrlGroup(new Uri($"{ollamaUrl}/api/tags"), name: "ollama", tags: new[] { "downstream" });
+    }
+
+    healthChecks
         .AddSqlServer(sqlConn, name: "sqlserver", tags: new[] { "downstream" })
         .AddRabbitMQ(rabbitConnectionString: rabbitConn, name: "rabbitmq", tags: new[] { "downstream" });
 

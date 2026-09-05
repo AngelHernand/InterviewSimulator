@@ -17,9 +17,36 @@ using Interview_Base.Validators;
 
 namespace Interview_Base.Extensions;
 
+// Proveedor de LLM que atiende la interfaz IChatClient.
+public enum ProveedorLlm
+{
+    // Solo la API de Anthropic. Predeterminado: es el único que funciona sin GPU.
+    Claude,
+    // Solo el modelo local servido por Ollama.
+    Ollama,
+    // Qwen en shadow para métricas + Claude como respuesta visible.
+    Hibrido
+}
+
 // Métodos de extensión para configurar servicios en Program.cs de forma limpia.
 public static class ServiceExtensions
 {
+    // Lee Llm:Provider (env var Llm__Provider). Tolera mayúsculas y espacios.
+    // Un valor desconocido cae a Claude a propósito: es el modo que arranca en
+    // cualquier máquina, con o sin GPU, así que un dedazo degrada a algo que
+    // funciona en vez de tumbar el stack entero.
+    public static ProveedorLlm ResolverProveedorLlm(IConfiguration config)
+        => (config["Llm:Provider"] ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "ollama" => ProveedorLlm.Ollama,
+            "hybrid" or "hibrido" => ProveedorLlm.Hibrido,
+            _ => ProveedorLlm.Claude
+        };
+
+    // true cuando el proveedor configurado necesita que Ollama esté vivo.
+    public static bool UsaLlmLocal(IConfiguration config)
+        => ResolverProveedorLlm(config) != ProveedorLlm.Claude;
+
     // Registra DbContext con la cadena de conexión de appsettings
     public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration config)
     {
@@ -194,9 +221,31 @@ public static class ServiceExtensions
         // semáforo de escritura entre todas las sesiones).
         services.AddSingleton<ShadowLogger>();
 
-        // Chat client efectivo que consume el resto del backend: orquesta Qwen
-        // (shadow para métricas) + Claude (respuesta visible).
-        services.AddScoped<IChatClient, HybridChatClient>();
+        // Chat client efectivo que consume el resto del backend. El proveedor
+        // se elige por configuración (Llm:Provider / env var Llm__Provider):
+        //
+        //   claude  → solo la API de Anthropic. Único modo que funciona en una
+        //             máquina sin GPU, y el predeterminado.
+        //   hybrid  → orquesta Qwen (shadow para métricas) + Claude (respuesta
+        //             visible). Requiere Ollama con GPU.
+        //   ollama  → solo el LLM local.
+        //
+        // OJO: se registra por FACTORY, no por tipo. OllamaClient y ClaudeClient
+        // se registran arriba vía AddHttpClient, que no publica un HttpClient
+        // suelto en el contenedor; un AddScoped<IChatClient, ClaudeClient>()
+        // fallaría al resolver por no poder construir su HttpClient tipado.
+        switch (ResolverProveedorLlm(config))
+        {
+            case ProveedorLlm.Ollama:
+                services.AddScoped<IChatClient>(sp => sp.GetRequiredService<OllamaClient>());
+                break;
+            case ProveedorLlm.Hibrido:
+                services.AddScoped<IChatClient, HybridChatClient>();
+                break;
+            default:
+                services.AddScoped<IChatClient>(sp => sp.GetRequiredService<ClaudeClient>());
+                break;
+        }
 
         // Servicios scoped
         services.AddScoped<IBehavioralQuestionProvider, BehavioralQuestionProvider>();
@@ -275,8 +324,12 @@ public static class ServiceExtensions
             healthBuilder.AddSqlServer(defaultConn, name: "sqlserver-users", tags: new[] { "ready" });
         }
 
+        // Solo se vigila Ollama cuando el proveedor configurado lo usa. Sin esta
+        // guarda, en modo solo-API /health responde 503 permanentemente: el
+        // healthcheck del contenedor falla, interview-api queda unhealthy y
+        // api-gateway (que depende de service_healthy) nunca arranca.
         var ollamaUrl = config["Ollama:BaseUrl"];
-        if (!string.IsNullOrWhiteSpace(ollamaUrl))
+        if (!string.IsNullOrWhiteSpace(ollamaUrl) && UsaLlmLocal(config))
         {
             healthBuilder.AddUrlGroup(new Uri($"{ollamaUrl.TrimEnd('/')}/api/tags"),
                 name: "ollama", tags: new[] { "ready" });

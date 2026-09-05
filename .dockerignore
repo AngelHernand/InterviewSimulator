@@ -1,0 +1,43 @@
+# =====================================================
+# InterviewSimulator — .dockerignore raíz
+# Los dos servicios .NET construyen con `context: .`, así que sin este
+# archivo el contexto de build incluiría ~1 GB de datos y documentos que
+# ningún Dockerfile copia (data/ de Qdrant, respaldo de SQL, diagramas).
+# =====================================================
+
+# ── Datos y respaldos pesados ──
+data/
+db-dump/
+volumes/
+docker/data/
+logs/
+
+# ── Historial y documentación del trabajo terminal ──
+.git/
+.github/
+.vs/
+.claude/
+.pdf-pages/
+diagramas/
+*.docx
+*.pdf
+*.pptx
+*.png
+*.jpg
+
+# ── Artefactos de compilación ──
+**/bin/
+**/obj/
+**/out/
+**/TestResults/
+**/node_modules/
+**/dist/
+**/.vite/
+
+# ── Secretos y locales ──
+.env
+.env.local
+.env.*.local
+*.pfx
+*.pem
+*.key

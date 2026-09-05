@@ -74,6 +74,11 @@ services:
   ollama:
     image: ollama/ollama:latest
     container_name: is_ollama
+    # Detrás de perfiles: NO arranca en un `docker compose up` normal. Esta
+    # máquina no tiene GPU NVIDIA y la reserva de abajo abortaría el arranque.
+    #   máquina con GPU:  docker compose --profile local-llm up -d
+    #   pipeline RAG:     docker compose --profile pipeline up rag-worker
+    profiles: ["local-llm", "pipeline"]
     ports:
       - "${OLLAMA_PORT:-11434}:11434"
     volumes:
@@ -99,6 +104,7 @@ services:
   ollama-pull:
     image: ollama/ollama:latest
     container_name: is_ollama_pull
+    profiles: ["local-llm", "pipeline"]
     depends_on:
       ollama:
         condition: service_healthy
@@ -205,8 +211,6 @@ services:
         condition: service_healthy
       sqlserver-init:
         condition: service_completed_successfully
-      ollama:
-        condition: service_healthy
       qdrant:
         condition: service_started
       rabbitmq:
@@ -223,6 +227,10 @@ services:
       JwtSettings__RefreshTokenExpirationDays: "${JWT_REFRESH_DAYS:-7}"
       Security__MaxLoginAttempts: "${SECURITY_MAX_LOGIN_ATTEMPTS:-5}"
       Security__LockoutDurationMinutes: "${SECURITY_LOCKOUT_MINUTES:-30}"
+      # Proveedor de LLM: claude (solo API) | hybrid (Qwen shadow + Claude) | ollama.
+      # Se cambia desde .env con LLM_PROVIDER; hybrid/ollama exigen además
+      # levantar el perfil local-llm.
+      Llm__Provider: "${LLM_PROVIDER:-claude}"
       Ollama__BaseUrl: "http://ollama:11434"
       Ollama__Model: "${OLLAMA_CHAT_MODEL:-llama3.1:8b}"
       Ollama__NumCtx: "${OLLAMA_NUM_CTX:-16384}"
@@ -271,6 +279,8 @@ services:
       Downstream__InterviewApi: "http://interview-api:8080"
       Downstream__Qdrant: "http://qdrant:6333"
       Downstream__Ollama: "http://ollama:11434"
+      # El gateway lo lee solo para no vigilar un Ollama apagado en modo solo-API.
+      Llm__Provider: "${LLM_PROVIDER:-claude}"
       Downstream__RabbitMq: "amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/"
     ports:
       - "${GATEWAY_PORT:-5000}:8080"

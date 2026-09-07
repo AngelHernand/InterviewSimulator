@@ -14,6 +14,13 @@ public class InterviewSessionDto
     public DateTime? FechaFin { get; set; }
     public int DuracionMinutos { get; set; }
     public int TotalMensajes { get; set; }
+
+    // Persona del entrevistador (modulo de voz). El frontend necesita VozSid
+    // para pedirle al servicio de voz que hable con la voz de ESTA sesion.
+    public string? EntrevistadorNombre { get; set; }
+    public string? EntrevistadorGenero { get; set; }
+    public int? VozSid { get; set; }
+
     public List<InterviewMessageDto> Mensajes { get; set; } = new();
 }
 

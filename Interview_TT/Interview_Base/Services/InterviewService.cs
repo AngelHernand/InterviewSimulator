@@ -1329,6 +1329,9 @@ public class InterviewService : IInterviewService
             FechaFin = session.FechaFin,
             DuracionMinutos = session.DuracionMinutos,
             TotalMensajes = mensajesVisibles.Count,
+            EntrevistadorNombre = session.EntrevistadorNombre,
+            EntrevistadorGenero = session.EntrevistadorGenero,
+            VozSid = session.VozSid,
             Mensajes = mensajesVisibles.Select(m => new InterviewMessageDto
             {
                 Rol = m.Rol,

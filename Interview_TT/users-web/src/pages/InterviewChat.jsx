@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import interviewService from '../services/interviewService';
 import Spinner from '../components/UI/Spinner';
+import ModoVozPanel from '../components/ModoVozPanel';
 import {
   Send,
   StopCircle,
@@ -25,6 +26,7 @@ export default function InterviewChat() {
   const [sessionInfo, setSessionInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const [modoVozActivo, setModoVozActivo] = useState(false);
 
   // Cargar sesion existente
   useEffect(() => {
@@ -160,6 +162,7 @@ export default function InterviewChat() {
             </p>
             <p className="text-[11px] text-neutral-500">
               Nivel {sessionInfo?.nivel}
+              {sessionInfo?.entrevistadorNombre && ` · te entrevista ${sessionInfo.entrevistadorNombre}`}
             </p>
           </div>
         </div>
@@ -240,6 +243,20 @@ export default function InterviewChat() {
 
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Modo voz: conversacion continua, sin boton de grabar */}
+      {sessionInfo?.vozSid != null && sessionInfo?.estado === 'EnCurso' && (
+        <div className="shrink-0 border-t border-neutral-200 bg-neutral-50 px-5 py-3">
+          <ModoVozPanel
+            sessionId={sessionId}
+            vozSid={sessionInfo.vozSid}
+            activo={modoVozActivo}
+            onActivoChange={setModoVozActivo}
+            onTurno={(mensaje) => setMessages((prev) => [...prev, mensaje])}
+            onFinalizada={handleEnd}
+          />
+        </div>
+      )}
 
       {/* Input */}
       <div className="shrink-0 border-t border-neutral-200 bg-white px-5 py-3">

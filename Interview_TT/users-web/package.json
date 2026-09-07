@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "vad:assets": "node -e \"const f=require('fs');f.mkdirSync('public/vad',{recursive:true});[['node_modules/@ricky0123/vad-web/dist/silero_vad_legacy.onnx','public/vad/silero_vad_legacy.onnx'],['node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js','public/vad/vad.worklet.bundle.min.js'],['node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs','public/vad/ort-wasm-simd-threaded.mjs'],['node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm','public/vad/ort-wasm-simd-threaded.wasm']].forEach(([a,b])=>{f.copyFileSync(a,b);console.log('copiado',b)})\""
   },
   "dependencies": {
     "@ricky0123/vad-web": "^0.0.30",

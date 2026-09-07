@@ -105,3 +105,7 @@ desktop.ini
 # ── Artefactos derivados pesados (regenerables, fuera del historial) ──
 .pdf-pages/
 diagramas/jdbc/*.jar
+
+# ── Modelos del módulo de voz (MS4): ~600 MB, se descargan aparte ──
+Voz_module/modelos/*
+!Voz_module/modelos/README.md

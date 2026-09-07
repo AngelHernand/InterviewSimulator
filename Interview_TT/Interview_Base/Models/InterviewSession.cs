@@ -37,6 +37,22 @@ public partial class InterviewSession
     // del sistema de perfiles.
     public int? ITProfileId { get; set; }
 
+    // ── Persona del entrevistador (Prototipo IV, módulo de voz) ──
+    // Se sortea UNA vez al configurar la sesión y se guarda. El nombre se le
+    // impone al modelo en el prompt, así que la voz que se escucha y el nombre
+    // con el que se presenta no pueden contradecirse: salen del mismo sorteo.
+    // Guardar el sid permite además regenerar el audio idéntico de una sesión
+    // meses después. Nullable para las sesiones creadas antes del módulo de voz.
+
+    /// <summary>Nombre con el que el entrevistador se presenta.</summary>
+    public string? EntrevistadorNombre { get; set; }
+
+    /// <summary>"Masculino" | "Femenino".</summary>
+    public string? EntrevistadorGenero { get; set; }
+
+    /// <summary>Identificador de la voz en el sintetizador.</summary>
+    public int? VozSid { get; set; }
+
     public virtual Usuario Usuario { get; set; } = null!;
 
     public virtual ICollection<InterviewMessage> Mensajes { get; set; } = new List<InterviewMessage>();

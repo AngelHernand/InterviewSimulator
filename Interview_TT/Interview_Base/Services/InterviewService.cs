@@ -5,6 +5,8 @@ using Interview_Base.DTOs.User;
 using Interview_Base.Models;
 using Interview_Base.Models.Interview;
 using Interview_Base.Services.Interfaces;
+using InterviewSimulator.Voz.Core.Interfaces;
+using InterviewSimulator.Voz.Core.Modelos;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -23,6 +25,7 @@ public class InterviewService : IInterviewService
     private readonly IChunkReranker _reranker;
     private readonly IMisconductDetector _misconduct;
     private readonly IPublishEndpoint _publish;
+    private readonly ICatalogoVoces _catalogoVoces;
     private readonly IConfiguration _config;
     private readonly ILogger<InterviewService> _logger;
 
@@ -48,6 +51,7 @@ public class InterviewService : IInterviewService
         IChunkReranker reranker,
         IMisconductDetector misconduct,
         IPublishEndpoint publish,
+        ICatalogoVoces catalogoVoces,
         IConfiguration config,
         ILogger<InterviewService> logger)
     {
@@ -60,6 +64,7 @@ public class InterviewService : IInterviewService
         _reranker = reranker;
         _misconduct = misconduct;
         _publish = publish;
+        _catalogoVoces = catalogoVoces;
         _config = config;
         _logger = logger;
     }
@@ -146,9 +151,14 @@ public class InterviewService : IInterviewService
             }
         }
 
+        // Persona del entrevistador: se sortea ANTES del prompt para poder
+        // imponerle el nombre al modelo, en vez de deducirlo despues de que se
+        // presente. Asi la voz y el nombre no pueden desalinearse.
+        var persona = _catalogoVoces.SortearPersona();
+
         // Construir system prompt
         var systemPrompt = BuildSystemPrompt(tipo, request.Tecnologia, nivel,
-            contextoTecnico, documentosTecnicos, contextoBehavioral);
+            contextoTecnico, documentosTecnicos, contextoBehavioral, persona);
 
         // Crear sesión
         var session = new InterviewSession
@@ -160,6 +170,9 @@ public class InterviewService : IInterviewService
             Nivel = nivel,
             Estado = "EnCurso",
             SystemPrompt = systemPrompt,
+            EntrevistadorNombre = persona.Nombre,
+            EntrevistadorGenero = persona.Genero.ToString(),
+            VozSid = persona.VozSid,
             ContextoRecuperado = SerializeContext(contextoTecnico, documentosTecnicos, contextoBehavioral),
             FechaInicio = DateTime.UtcNow,
             DuracionMinutos = Math.Min(request.DuracionMinutos,
@@ -325,10 +338,14 @@ public class InterviewService : IInterviewService
             }
         }
 
+        // 3.5) Persona del entrevistador. Se sortea ANTES del prompt para
+        // imponerle el nombre al modelo en vez de deducirlo de su presentacion.
+        var persona = _catalogoVoces.SortearPersona();
+
         // 4) System prompt enriquecido con perfil + nivel + techs + instrucción cross-tech
         var systemPrompt = BuildSystemPromptForProfile(
             tipo, profile.Name, profile.Description, nivel, techNames,
-            contextoTecnico, documentosTecnicos, contextoBehavioral);
+            contextoTecnico, documentosTecnicos, contextoBehavioral, persona);
 
         // 5) Crear sesión + junction en transacción
         var session = new InterviewSession
@@ -340,6 +357,9 @@ public class InterviewService : IInterviewService
             Nivel = nivel,
             Estado = "EnCurso",
             SystemPrompt = systemPrompt,
+            EntrevistadorNombre = persona.Nombre,
+            EntrevistadorGenero = persona.Genero.ToString(),
+            VozSid = persona.VozSid,
             ContextoRecuperado = SerializeContext(contextoTecnico, documentosTecnicos, contextoBehavioral),
             FechaInicio = DateTime.UtcNow,
             DuracionMinutos = Math.Min(request.DuracionMinutos,
@@ -784,11 +804,30 @@ public class InterviewService : IInterviewService
         return errors;
     }
 
+    // Resuelve los marcadores de identidad de la plantilla. El prompt estaba
+    // escrito enteramente en femenino y pedia "varia tu nombre cada vez", asi
+    // que el modelo inventaba un nombre distinto por sesion sin garantia de que
+    // concordara con el genero del texto ni con la voz. Ahora el nombre y el
+    // genero se imponen desde el sorteo de la persona.
+    private static string AplicarPersona(string prompt, PersonaEntrevistador persona)
+    {
+        var femenino = persona.Genero == GeneroVoz.Femenino;
+
+        return prompt
+            .Replace("{{NOMBRE_ENTREVISTADOR}}", persona.Nombre)
+            .Replace("{{ARTICULO_ROL}}", femenino ? "una" : "un")
+            .Replace("{{ROL_MAYUS}}", femenino ? "ENTREVISTADORA" : "ENTREVISTADOR")
+            .Replace("{{ROL}}", femenino ? "entrevistadora" : "entrevistador")
+            .Replace("{{GENERO_GRAMATICAL}}", femenino ? "femenino" : "masculino")
+            .Replace("{{O_A}}", femenino ? "a" : "o");
+    }
+
     private static string BuildSystemPrompt(
         string tipo, string? tecnologia, string nivel,
         List<QdrantSearchResult> contextoTecnico,
         List<QdrantSearchResult> documentosTecnicos,
-        List<BehavioralQuestionContext> contextoBehavioral)
+        List<BehavioralQuestionContext> contextoBehavioral,
+        PersonaEntrevistador persona)
     {
         var descripcionNivel = nivel switch
         {
@@ -803,6 +842,8 @@ public class InterviewService : IInterviewService
             .Replace("{{TECNOLOGIA}}", tecnologia ?? "General")
             .Replace("{{NIVEL}}", nivel)
             .Replace("{{DESCRIPCION_NIVEL}}", descripcionNivel);
+
+        prompt = AplicarPersona(prompt, persona);
 
         // Bloque de contexto técnico
         if (contextoTecnico.Count > 0)
@@ -874,7 +915,8 @@ public class InterviewService : IInterviewService
         List<string> techs,
         List<QdrantSearchResult> contextoTecnico,
         List<QdrantSearchResult> documentosTecnicos,
-        List<BehavioralQuestionContext> contextoBehavioral)
+        List<BehavioralQuestionContext> contextoBehavioral,
+        PersonaEntrevistador persona)
     {
         var tecnologiaLabel = techs.Count == 0
             ? "General"
@@ -895,6 +937,8 @@ public class InterviewService : IInterviewService
             .Replace("{{TECNOLOGIA}}", tecnologiaLabel)
             .Replace("{{NIVEL}}", nivel)
             .Replace("{{DESCRIPCION_NIVEL}}", descripcionNivel);
+
+        prompt = AplicarPersona(prompt, persona);
 
         // Bloque de perfil (Fase 2)
         prompt += "\n\nPERFIL DEL CANDIDATO:";

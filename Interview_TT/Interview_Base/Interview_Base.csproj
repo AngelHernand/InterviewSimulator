@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SharedContracts\SharedContracts.csproj" />
+    <ProjectReference Include="..\..\Voz_module\src\InterviewSimulator.Voz.Core\InterviewSimulator.Voz.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

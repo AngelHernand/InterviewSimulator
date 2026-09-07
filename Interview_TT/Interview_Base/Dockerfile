@@ -19,6 +19,7 @@ WORKDIR /src
 COPY Interview_TT/Interview_Base/Interview_Base.csproj             Interview_TT/Interview_Base/
 COPY Interview_TT/Interview_Base.Tests/Interview_Base.Tests.csproj Interview_TT/Interview_Base.Tests/
 COPY src/SharedContracts/SharedContracts.csproj                    src/SharedContracts/
+COPY Voz_module/src/InterviewSimulator.Voz.Core/InterviewSimulator.Voz.Core.csproj Voz_module/src/InterviewSimulator.Voz.Core/
 RUN dotnet restore Interview_TT/Interview_Base/Interview_Base.csproj && \
     dotnet restore Interview_TT/Interview_Base.Tests/Interview_Base.Tests.csproj
 
@@ -26,6 +27,10 @@ RUN dotnet restore Interview_TT/Interview_Base/Interview_Base.csproj && \
 COPY Interview_TT/Interview_Base/        Interview_TT/Interview_Base/
 COPY Interview_TT/Interview_Base.Tests/  Interview_TT/Interview_Base.Tests/
 COPY src/SharedContracts/                src/SharedContracts/
+# Interview_Base sortea la persona del entrevistador, y para eso necesita el
+# catálogo de voces del módulo MS4. Voz.Core es una biblioteca sin dependencias
+# pesadas, a propósito, para poder compartirla.
+COPY Voz_module/src/InterviewSimulator.Voz.Core/ Voz_module/src/InterviewSimulator.Voz.Core/
 
 # Build
 WORKDIR /src/Interview_TT/Interview_Base

@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Interview_Base.Data;
+using InterviewSimulator.Voz.Core;
+using InterviewSimulator.Voz.Core.Interfaces;
 using Interview_Base.Helpers;
 using Interview_Base.Repositories;
 using Interview_Base.Repositories.Interfaces;
@@ -246,6 +248,12 @@ public static class ServiceExtensions
                 services.AddScoped<IChatClient>(sp => sp.GetRequiredService<ClaudeClient>());
                 break;
         }
+
+        // Catálogo de voces del módulo MS4. Vive aquí porque la persona del
+        // entrevistador (nombre + género + voz) se sortea al configurar la
+        // sesión, que es quien manda el prompt. El servicio de voz queda sin
+        // estado: solo recibe "sintetiza esto con la voz N".
+        services.AddSingleton<ICatalogoVoces>(_ => new CatalogoVocesSupertonic());
 
         // Servicios scoped
         services.AddScoped<IBehavioralQuestionProvider, BehavioralQuestionProvider>();

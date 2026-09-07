@@ -10,6 +10,7 @@ using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using InterviewSimulator.Voz.Core;
 
 namespace Interview_Base.Tests.Services;
 
@@ -46,7 +47,7 @@ public class InterviewServiceTests
     private InterviewService BuildService() => new(
         _chat.Object, _qdrant.Object, _behavioral.Object,
         _store.Object, _audit.Object, _profiles.Object,
-        _reranker.Object, new MisconductDetector(), _publish.Object,
+        _reranker.Object, new MisconductDetector(), _publish.Object, new CatalogoVocesSupertonic(semilla: 7),
         BuildConfig(), NullLogger<InterviewService>.Instance);
 
     // ── Helpers de seeding ──────────────────────────────────

@@ -310,6 +310,22 @@ BEGIN
 END
 GO
 
+-- ── ALTER InterviewSessions: persona del entrevistador (Prototipo IV, voz) ──
+-- Nombre, género y voz se sortean juntos al configurar la sesión y se guardan.
+-- Nullable porque las sesiones creadas antes del módulo de voz no los tienen.
+-- Guardar VozSid es lo que permite regenerar el audio idéntico de una sesión.
+IF NOT EXISTS (
+    SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_NAME = 'InterviewSessions' AND COLUMN_NAME = 'EntrevistadorNombre'
+)
+BEGIN
+    ALTER TABLE InterviewSessions ADD
+        EntrevistadorNombre NVARCHAR(50) NULL,
+        EntrevistadorGenero NVARCHAR(10) NULL,
+        VozSid              INT          NULL;
+END
+GO
+
 PRINT 'UsersDB inicializada correctamente.';
 GO
 

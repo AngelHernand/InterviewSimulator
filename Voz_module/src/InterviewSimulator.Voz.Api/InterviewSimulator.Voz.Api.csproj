@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MassTransit" Version="8.2.5" />
+    <PackageReference Include="MassTransit.RabbitMQ" Version="8.2.5" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+    <PackageReference Include="AspNetCore.HealthChecks.Uris" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\InterviewSimulator.Voz.Core\InterviewSimulator.Voz.Core.csproj" />
+    <ProjectReference Include="..\InterviewSimulator.Voz.Engines\InterviewSimulator.Voz.Engines.csproj" />
+    <ProjectReference Include="..\..\..\src\SharedContracts\SharedContracts.csproj" />
+  </ItemGroup>
+
+</Project>

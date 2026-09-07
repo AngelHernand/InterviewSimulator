@@ -138,6 +138,10 @@ public partial class UsersDbContext : DbContext
             entity.Property(e => e.FechaInicio).HasDefaultValueSql("(getdate())");
             entity.Property(e => e.DuracionMinutos).HasDefaultValue(30);
 
+            // Persona del entrevistador (módulo de voz).
+            entity.Property(e => e.EntrevistadorNombre).HasMaxLength(50);
+            entity.Property(e => e.EntrevistadorGenero).HasMaxLength(10);
+
             entity.HasOne(d => d.Usuario)
                   .WithMany(p => p.InterviewSessions)
                   .HasForeignKey(d => d.UsuarioId)

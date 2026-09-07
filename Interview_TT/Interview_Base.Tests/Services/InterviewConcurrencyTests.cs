@@ -10,6 +10,7 @@ using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using InterviewSimulator.Voz.Core;
 
 namespace Interview_Base.Tests.Services;
 
@@ -96,7 +97,7 @@ public class InterviewConcurrencyTests
 
         var service = new InterviewService(chat.Object, qdrant.Object, behavioral.Object,
             store.Object, audit.Object, profiles.Object, reranker.Object,
-            new MisconductDetector(), publish.Object,
+            new MisconductDetector(), publish.Object, new CatalogoVocesSupertonic(semilla: 7),
             BuildConfig(), NullLogger<InterviewService>.Instance);
 
         const int total = 20;
@@ -173,7 +174,7 @@ public class InterviewConcurrencyTests
 
         var service = new InterviewService(chat.Object, qdrant.Object, behavioral.Object,
             store.Object, audit.Object, profiles.Object, reranker.Object,
-            new MisconductDetector(), publish.Object,
+            new MisconductDetector(), publish.Object, new CatalogoVocesSupertonic(semilla: 7),
             BuildConfig(), NullLogger<InterviewService>.Instance);
 
         var tasks = sesiones.Select(kv => Task.Run(() =>
@@ -279,7 +280,7 @@ public class InterviewConcurrencyTests
 
         var service = new InterviewService(chat.Object, qdrant.Object, behavioral.Object,
             store.Object, audit.Object, profiles.Object, reranker.Object,
-            new MisconductDetector(), publish.Object,
+            new MisconductDetector(), publish.Object, new CatalogoVocesSupertonic(semilla: 7),
             BuildConfig(), NullLogger<InterviewService>.Instance);
 
         var t1 = Task.Run(() => service.SendMessageAsync(sess.Id,

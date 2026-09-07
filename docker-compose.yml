@@ -259,6 +259,49 @@ services:
     networks:
       - interview-network
 
+  # ── MS4: modulo de voz (reconocimiento + sintesis) ──
+  # Sin estado: recibe audio y devuelve texto, o recibe texto y una voz y
+  # devuelve audio. Quien decide la voz de cada sesion es interview-api.
+  voz-api:
+    build:
+      context: .
+      dockerfile: Voz_module/src/InterviewSimulator.Voz.Api/Dockerfile
+    container_name: is_voz_api
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_URLS: "http://+:8080"
+      Voz__Reconocimiento__RutaModelo: "/app/modelos/ggml-small.bin"
+      Voz__Reconocimiento__Tamano: "${VOZ_MODELO_STT:-small}"
+      Voz__Reconocimiento__Idioma: "es"
+      Voz__Sintesis__DirectorioModelo: "/app/modelos/supertonic"
+      Voz__Sintesis__Pasos: "${VOZ_PASOS_TTS:-8}"
+      Voz__Sintesis__Idioma: "es"
+      RabbitMq__Host: "rabbitmq"
+      RabbitMq__Port: "5672"
+      RabbitMq__Username: "${RABBITMQ_USER:-guest}"
+      RabbitMq__Password: "${RABBITMQ_PASSWORD:-guest}"
+      RabbitMq__VirtualHost: "${RABBITMQ_VHOST:-/}"
+    volumes:
+      # Los modelos pesan ~600 MB: van montados, no dentro de la imagen.
+      # Ver Voz_module/modelos/README.md para poblarla.
+      - ./Voz_module/modelos:/app/modelos
+    ports:
+      - "${VOZ_API_PORT:-5250}:8080"
+    healthcheck:
+      # /health solo comprueba que los archivos del modelo esten donde deben;
+      # no los carga, porque eso tardaria minutos en cada chequeo.
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - interview-network
+
   api-gateway:
     build:
       context: .
@@ -277,6 +320,7 @@ services:
       JwtSettings__Audience: "${JWT_AUDIENCE:-UsersAPI}"
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=UsersDB;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
       Downstream__InterviewApi: "http://interview-api:8080"
+      Downstream__VozApi: "http://voz-api:8080"
       Downstream__Qdrant: "http://qdrant:6333"
       Downstream__Ollama: "http://ollama:11434"
       # El gateway lo lee solo para no vigilar un Ollama apagado en modo solo-API.

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { mensajeDeError } from './errores';
 
 // Crear instancia de axios con configuración base
 const api = axios.create({
@@ -25,6 +26,12 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
+    // Una peticion cancelada a proposito (por ejemplo al apagar el modo voz a
+    // mitad de un turno) no es un fallo que haya que anunciar.
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
     const originalRequest = error.config;
 
     // Si es 401 y no es un retry, intentar refresh token
@@ -62,7 +69,9 @@ api.interceptors.response.use(
     }
 
     // Mostrar error toast para otros errores
-    const message = error.response?.data?.message || 'Error de conexión';
+    // mensajeDeError tambien lee el cuerpo cuando llega como ArrayBuffer (la
+    // sintesis de voz); antes ese caso mostraba 'Error de conexión' por error.
+    const message = mensajeDeError(error);
     if (error.response?.status !== 401) {
       toast.error(message);
     }

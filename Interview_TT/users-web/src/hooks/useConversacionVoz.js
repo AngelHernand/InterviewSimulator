@@ -1,230 +1,791 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MicVAD, utils } from '@ricky0123/vad-web';
+import { mensajeDeError } from '../services/errores';
 
 /**
  * Conversacion hablada continua: sin boton de grabar.
  *
- * El microfono queda abierto y Silero VAD decide, trozo a trozo, si hay voz.
- * Cuando detecta que el candidato lleva callado el tiempo de "redencion",
- * cierra el turno y dispara la cadena transcribir -> LLM -> sintetizar.
+ * El microfono queda abierto y Silero VAD decide, tramo a tramo, si hay voz.
+ * Cada vez que el candidato calla, el detector entrega un segmento. El turno NO
+ * se envia en ese momento: se espera una pausa extra de confirmacion, y si el
+ * candidato retoma dentro de ella, el segmento nuevo se une al anterior y sale
+ * todo junto. Asi una pausa para pensar no parte la respuesta en dos.
  *
- * EL VAD NO ES UNA OPTIMIZACION, ES UNA GUARDA. Whisper alucina texto cuando
- * se le entrega silencio (Koenecke et al., FAccT 2024). Con el VAD delante, el
- * silencio nunca sale del navegador: lo que no supera minSpeechMs dispara
+ * EL VAD ES UNA GUARDA, NO UNA OPTIMIZACION. Whisper alucina texto cuando se le
+ * entrega silencio (Koenecke et al., FAccT 2024). Con el detector delante el
+ * silencio nunca sale del navegador: lo que no alcanza minSpeechMs dispara
  * onVADMisfire y se descarta sin salir a la red.
  */
 
-// Los archivos .onnx, .wasm y .mjs se sirven desde public/vad con ruta
-// ABSOLUTA. La documentacion del paquete dice que por omision los busca en un
-// CDN; el codigo publicado dice otra cosa: el default es './', relativo al
-// documento. Con una ruta anidada eso serian 404 silenciosos y un
-// "no available backend found" sin explicacion.
+// Los .onnx, .wasm y .mjs se sirven desde public/vad con ruta ABSOLUTA. El valor
+// por omision del paquete es './', relativo al documento: con una ruta anidada
+// serian 404 silenciosos y un "no available backend found" sin explicacion.
 const RUTA_ASSETS = '/vad/';
 
-// Umbrales normales de deteccion.
+// ── Tiempos del turno ───────────────────────────────────────────────────────
+// Con el modelo legacy cada tramo dura 96 ms y los ms se redondean hacia abajo a
+// tramos. Medido ejecutando el FrameProcessor instalado con probabilidades
+// sinteticas: con redemptionMs de 700, una pausa de 1 s ya partia la respuesta en
+// dos segmentos, y cada uno se mandaba como respuesta completa.
+//
+// SILENCIO_MS cierra cada segmento del detector (8 tramos = 768 ms).
+// PAUSA_FIN_TURNO_MS es la espera adicional antes de dar el turno por terminado.
+// Medido con el detector real: pausas de hasta ~1.8 s quedan en el mismo turno y
+// a partir de ~1.9 s se parten. El precio es ~1.2 s mas de espera por turno. Una
+// pausa mayor todavia parte la respuesta: el detector mide silencio, no
+// intencion, y eso no tiene arreglo solo con VAD.
+const SILENCIO_MS = 800;
+const PAUSA_FIN_TURNO_MS = 1200;
+
+// Si el AudioContext se suspende o se cierra, onended no llega nunca y el turno
+// quedaria colgado. Pasada la duracion del audio mas este margen, la
+// reproduccion se da por terminada de todos modos.
+const MARGEN_SEGURIDAD_MS = 3000;
+
+// El eco del altavoz puede seguir llegando al microfono unos cientos de ms
+// despues de onended. Durante esta cola se mantienen los umbrales anti-eco.
+const COLA_ANTIECO_MS = 300;
+
+// Si el navegador suspende el audio y no se logra reanudar en este tiempo, se
+// avisa: el detector corre sobre ese mismo contexto y quedaria sordo.
+const ESPERA_REANUDAR_MS = 1500;
+
+// Umbrales normales. minSpeechMs de 250 (2 tramos): con 400, un "si" o un "no"
+// cortos se tomaban por ruido y el candidato quedaba esperando. Probado con el
+// FrameProcessor instalado: "Si.", "No." y "Claro." pasan; ruido rosa, teclado y
+// respiracion siguen sin disparar.
 const NORMAL = {
   positiveSpeechThreshold: 0.5,
   negativeSpeechThreshold: 0.35,
-  minSpeechMs: 400,
+  minSpeechMs: 250,
 };
 
-// Mientras habla el entrevistador subimos el umbral: aunque getUserMedia pida
-// cancelacion de eco, algo del altavoz se cuela al microfono y no queremos que
-// el sistema se interrumpa a si mismo.
+// Mientras habla el entrevistador se endurecen los umbrales: aunque se pida
+// cancelacion de eco, algo del altavoz se cuela al microfono y el sistema no
+// debe interrumpirse a si mismo. setOptions recalcula los tramos en caliente.
 const ANTIECO = {
   positiveSpeechThreshold: 0.85,
   negativeSpeechThreshold: 0.7,
   minSpeechMs: 700,
 };
 
+class Cancelado extends Error {}
+
+function concatenar(partes) {
+  if (partes.length === 1) return partes[0];
+  const total = partes.reduce((n, parte) => n + parte.length, 0);
+  const salida = new Float32Array(total);
+  let desde = 0;
+  for (const parte of partes) {
+    salida.set(parte, desde);
+    desde += parte.length;
+  }
+  return salida;
+}
+
+function textoDeInicio(e) {
+  switch (e?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'No se dio permiso para usar el micrófono. Actívalo desde el candado de la barra de direcciones y vuelve a intentar.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'No se encontró un micrófono conectado.';
+    case 'NotReadableError':
+      return 'El micrófono está ocupado por otra aplicación.';
+    default:
+      return e?.message ?? String(e);
+  }
+}
+
+function textoDeError(e) {
+  return e?.response ? mensajeDeError(e) : (e?.message ?? String(e));
+}
+
 /**
- * @param {object} opciones
- * @param {number} opciones.vozSid            voz de la persona de esta sesion
- * @param {(datos: {texto: string, cadencia: object|null}) => Promise<string|null>} opciones.responder
- *        recibe lo que dijo el candidato y devuelve lo que contesta el entrevistador
- * @param {number} [opciones.silencioMs=700]  silencio que cierra el turno
+ * Toda la maquinaria mutable vive en este cierre, fuera del ciclo de render de
+ * React. Asi los callbacks del detector, los temporizadores y las promesas de
+ * reproduccion comparten el mismo estado sin cadenas de dependencias entre
+ * useCallback. React solo recibe lo que se pinta: estado, error y aviso.
+ *
+ * La "epoca" es la defensa contra respuestas tardias: iniciar y liberar la
+ * incrementan, y todo lo asincrono comprueba al volver de cada espera que sigue
+ * siendo la suya. Si no lo es, abandona sin tocar nada.
  */
-export function useConversacionVoz({ vozSid, responder, silencioMs = 700 }) {
-  const vadRef = useRef(null);
-  const ctxRef = useRef(null);
-  const fuenteRef = useRef(null);     // nodo del audio del entrevistador
-  const gananciaRef = useRef(null);
-  const sonandoRef = useRef(false);   // esta hablando el entrevistador?
-  const ocupadoRef = useRef(false);   // hay un turno en proceso?
+function crearMotor({ propsRef, setEstado, setError, setAviso }) {
+  let epoca = 0;
+  let desmontado = false;
 
-  // Ref para que el callback del VAD siempre vea la ultima version de
-  // responder sin tener que recrear el VAD en cada render.
-  const responderRef = useRef(responder);
-  responderRef.current = responder;
+  let vad = null;
+  let ctx = null;
+  let stream = null;
 
-  const vozRef = useRef(vozSid);
-  vozRef.current = vozSid;
+  let fuente = null;
+  let ganancia = null;
+  let terminarReproduccion = null;
 
-  const [estado, setEstado] = useState('inactivo');
-  const [error, setError] = useState(null);
+  let sonando = false;
+  let ocupado = false;     // hay un turno en curso: desde que se toma el audio hasta que termina de sonar
+  let bloqueado = false;   // el padre retiene los turnos, por ejemplo mientras se envia texto
+  let enSegmento = false;  // el detector tiene un segmento abierto: de onSpeechStart a su cierre
+  let hablaConfirmada = false;  // ese segmento ya alcanzo minSpeechMs (RealStart): es voz, no eco
 
-  // ── Barge-in: callar al entrevistador cuando el candidato interrumpe ──
-  const callarEntrevistador = useCallback(() => {
-    const ctx = ctxRef.current;
-    const fuente = fuenteRef.current;
-    const ganancia = gananciaRef.current;
-    if (!ctx || !fuente || !ganancia) return;
+  // Peticiones de turno sin resolver. NO depende de la epoca: una llamada al LLM
+  // que ya salio no se puede cancelar, y mientras siga pendiente la pagina no debe
+  // permitir otro envio ni finalizar, aunque se haya apagado el microfono.
+  let enVuelo = 0;
+  // La despedida esta sonando: nadie debe escribir ni finalizar encima de ella.
+  let retenerOcupado = false;
 
-    // Rampa de 50 ms en vez de corte seco: un stop() inmediato produce un
-    // chasquido audible bastante desagradable.
-    const t = ctx.currentTime;
-    ganancia.gain.cancelScheduledValues(t);
-    ganancia.gain.setValueAtTime(ganancia.gain.value, t);
-    ganancia.gain.linearRampToValueAtTime(0.0001, t + 0.05);
-    try {
-      fuente.stop(t + 0.06);
-    } catch {
-      // ya habia terminado por su cuenta
+  let normalPendiente = false;
+  let colaAntieco = null;
+  let pausadoPorNavegador = false;
+
+  let segmentos = [];   // lo que forma el turno actual
+  let pendientes = [];  // voz que termino mientras habia otro turno en curso
+  let temporizador = null;
+  let control = null;   // AbortController de las peticiones del turno en vuelo
+
+  const esperasSegmento = new Set();
+  const esperasDesbloqueo = new Set();
+  let dejarDeVigilar = null;
+
+  const opcion = (nombre, porOmision) => propsRef.current?.[nombre] ?? porOmision;
+
+  function sincronizarOcupado() {
+    propsRef.current?.onOcupadoChange?.(enVuelo > 0 || retenerOcupado);
+  }
+
+  // Barge-in: rampa de 50 ms en vez de corte seco, que chasquea.
+  function callarEntrevistador() {
+    if (ctx && fuente && ganancia) {
+      const t = ctx.currentTime;
+      ganancia.gain.cancelScheduledValues(t);
+      ganancia.gain.setValueAtTime(ganancia.gain.value, t);
+      ganancia.gain.linearRampToValueAtTime(0.0001, t + 0.05);
+      try {
+        fuente.stop(t + 0.06);
+      } catch {
+        // ya habia terminado por su cuenta
+      }
     }
-    fuenteRef.current = null;
-    sonandoRef.current = false;
-  }, []);
+    fuente = null;
+    sonando = false;
+    terminarReproduccion?.();
+  }
 
-  const reproducir = useCallback(async (arrayBuffer) => {
-    const ctx = ctxRef.current;
-    if (!ctx) return;
+  // ── Umbrales ──────────────────────────────────────────────────────────────
+  // RealStart se dispara con igualdad EXACTA (speechFrameCount === minSpeechFrames)
+  // y el cierre del segmento se evalua con los umbrales vigentes en ese momento.
+  // Bajar a NORMAL con un segmento abierto convertia el eco de la cola del
+  // entrevistador en un turno del candidato. Por eso no se cambia a mitad de un
+  // segmento sin confirmar: se deja pendiente hasta que cierre. Si el segmento ya
+  // disparo RealStart (el candidato interrumpio), bajar es seguro: el conteo de
+  // tramos solo crece, asi que su cierre sera SpeechEnd con cualquier umbral.
+  function aplicarUmbralesNormales() {
+    if (!vad || sonando) return;
+    if (enSegmento && !hablaConfirmada) {
+      normalPendiente = true;
+      return;
+    }
+    normalPendiente = false;
+    vad.setOptions(NORMAL);
+  }
 
-    const buffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
-    const fuente = ctx.createBufferSource();
-    const ganancia = ctx.createGain();
-    fuente.buffer = buffer;
-    fuente.connect(ganancia).connect(ctx.destination);
+  function aplicarNormalSiPendiente() {
+    if (normalPendiente && !sonando && vad) {
+      normalPendiente = false;
+      vad.setOptions(NORMAL);
+    }
+  }
 
-    fuenteRef.current = fuente;
-    gananciaRef.current = ganancia;
-    sonandoRef.current = true;
-    vadRef.current?.setOptions(ANTIECO);
+  // ── Segmentos ─────────────────────────────────────────────────────────────
+  function resolverEsperasSegmento(desenlace) {
+    for (const resolver of esperasSegmento) resolver(desenlace);
+    esperasSegmento.clear();
+  }
+
+  function esperarCierreDeSegmento() {
+    if (!enSegmento) return Promise.resolve('sin-segmento');
+    return new Promise((resolver) => esperasSegmento.add(resolver));
+  }
+
+  function cancelarEnvio() {
+    if (temporizador) {
+      clearTimeout(temporizador);
+      temporizador = null;
+    }
+  }
+
+  function programarEnvio() {
+    cancelarEnvio();
+    // Nunca con el candidato a media frase: al cerrar el segmento se reprograma.
+    // Tampoco con una peticion anterior en vuelo: al resolverse se reprograma.
+    if (!vad || enSegmento || ocupado || bloqueado || enVuelo > 0 || segmentos.length === 0) return;
+    temporizador = setTimeout(() => {
+      temporizador = null;
+      void enviarTurno();
+    }, opcion('pausaFinTurnoMs', PAUSA_FIN_TURNO_MS));
+  }
+
+  function recuperarPendientes() {
+    if (pendientes.length > 0) {
+      segmentos = segmentos.concat(pendientes);
+      pendientes = [];
+    }
+  }
+
+  function alTerminarSegmento(muestras) {
+    // La voz que termina con un turno en curso no se tira: se guarda, y al
+    // resolverse el turno se decide si continua la misma respuesta.
+    if (ocupado || bloqueado) {
+      pendientes.push(muestras);
+      return;
+    }
+    segmentos.push(muestras);
+    programarEnvio();
+  }
+
+  function esperarDesbloqueoPara(signal) {
+    if (!bloqueado || signal?.aborted) return Promise.resolve();
+    return new Promise((resolver) => {
+      const listo = () => {
+        esperasDesbloqueo.delete(listo);
+        signal?.removeEventListener?.('abort', listo);
+        resolver();
+      };
+      esperasDesbloqueo.add(listo);
+      signal?.addEventListener?.('abort', listo, { once: true });
+    });
+  }
+
+  // ── Reproduccion ──────────────────────────────────────────────────────────
+  async function reproducir(datos, miEpoca) {
+    const contexto = ctx;
+    if (!contexto || miEpoca !== epoca) return false;
+
+    // Si el detector tiene un segmento abierto, se espera a saber que era. Voz:
+    // el candidato retomo la palabra y no se le encima la respuesta. Ruido (una
+    // tos, el teclado): la respuesta suena normal.
+    const puedeSonar = async () => {
+      while (enSegmento) {
+        const desenlace = await esperarCierreDeSegmento();
+        if (desenlace !== 'ruido' || miEpoca !== epoca) return false;
+      }
+      return miEpoca === epoca && ctx === contexto;
+    };
+
+    if (!(await puedeSonar())) return false;
+
+    let buffer;
+    try {
+      buffer = await contexto.decodeAudioData(datos.slice(0));
+    } catch {
+      return false;   // WAV vacio o corrupto: el texto ya esta en pantalla
+    }
+    if (!(await puedeSonar())) return false;
+
+    const nodo = contexto.createBufferSource();
+    const gan = contexto.createGain();
+    nodo.buffer = buffer;
+    nodo.connect(gan).connect(contexto.destination);
+
+    fuente = nodo;
+    ganancia = gan;
+    sonando = true;
+    clearTimeout(colaAntieco);
+    colaAntieco = null;
+    normalPendiente = false;
+    vad?.setOptions(ANTIECO);
     setEstado('hablando');
 
     await new Promise((resolver) => {
-      fuente.onended = () => resolver();
-      fuente.start();
+      let hecho = false;
+      let seguro = null;
+
+      const alCambiarEstado = () => {
+        if (contexto.state === 'suspended') contexto.resume().catch(() => {});
+        else if (contexto.state === 'closed') terminar(true);
+      };
+
+      const terminar = (forzado) => {
+        if (hecho) return;
+        hecho = true;
+        clearTimeout(seguro);
+        contexto.removeEventListener?.('statechange', alCambiarEstado);
+        if (terminarReproduccion === finNormal) terminarReproduccion = null;
+        if (forzado) {
+          // Salida por tiempo o por cierre: si el contexto se reanudara despues, el
+          // nodo seguiria sonando encima del siguiente turno y ya sin anti-eco.
+          try {
+            nodo.stop();
+          } catch {
+            // ya no sonaba
+          }
+          try {
+            nodo.disconnect();
+          } catch {
+            // ya desconectado
+          }
+        }
+        resolver();
+      };
+
+      const finNormal = () => terminar(false);
+
+      // onended no llega si el contexto se suspende o se cierra: sin estas dos
+      // salidas el turno quedaba colgado y ni apagar el microfono lo arreglaba.
+      seguro = setTimeout(
+        () => terminar(true),
+        (buffer.duration || 0) * 1000 + opcion('margenSeguridadMs', MARGEN_SEGURIDAD_MS),
+      );
+      contexto.addEventListener?.('statechange', alCambiarEstado);
+      terminarReproduccion = finNormal;
+      nodo.onended = finNormal;
+      nodo.start();
     });
 
-    sonandoRef.current = false;
-    fuenteRef.current = null;
-    vadRef.current?.setOptions(NORMAL);
-    setEstado('escuchando');
-  }, []);
+    if (fuente === nodo) fuente = null;
+    sonando = false;
+    if (miEpoca === epoca) {
+      clearTimeout(colaAntieco);
+      colaAntieco = setTimeout(() => {
+        colaAntieco = null;
+        aplicarUmbralesNormales();
+      }, opcion('colaAntiecoMs', COLA_ANTIECO_MS));
+    }
+    return true;
+  }
 
-  const procesarTurno = useCallback(async (muestras) => {
-    // Si todavia estamos resolviendo el turno anterior, ignoramos este.
-    if (ocupadoRef.current) return;
+  // ── Turnos ────────────────────────────────────────────────────────────────
+  function notificarFinalizada() {
+    // Al salir de la pagina no se dispara la evaluacion por una respuesta tardia.
+    if (!desmontado) propsRef.current?.onFinalizada?.();
+    retenerOcupado = false;
+    sincronizarOcupado();
+  }
 
-    // Segunda guarda contra la alucinacion: menos de 400 ms no es una
-    // respuesta, es un carraspeo.
-    if (muestras.length / 16000 < 0.4) return;
+  // La despedida llego despues de apagar el microfono. Si el candidato ya lo habia
+  // vuelto a encender, se apaga antes de pedir la evaluacion: un "gracias" abriria
+  // otro turno del LLM que queda fuera de ella.
+  async function finalizarFueraDeTurno() {
+    if (vad) {
+      await liberar();
+      setEstado('inactivo');
+    }
+    notificarFinalizada();
+  }
 
-    ocupadoRef.current = true;
+  async function enviarTurno() {
+    if (!vad || ocupado || bloqueado || enSegmento || enVuelo > 0 || segmentos.length === 0) return;
+
+    const muestras = concatenar(segmentos);
+    segmentos = [];
+
+    const miEpoca = epoca;
+    const miControl = new AbortController();
+    control = miControl;
+    ocupado = true;
+    enVuelo += 1;
+    sincronizarOcupado();
+    setError(null);
+    setAviso(null);
+
+    let resultado = null;
+    let falla = null;
     try {
       setEstado('transcribiendo');
-
       // Los cinco argumentos son obligatorios: encodeWAV(muestras) a secas
-      // produce un WAV float32 de 32 bits que el backend no acepta.
+      // produce un WAV float32 que el backend no acepta.
       const wav = utils.encodeWAV(muestras, 1, 16000, 1, 16);
       const blob = new Blob([wav], { type: 'audio/wav' });
+      const onFase = (fase) => {
+        if (miEpoca === epoca) setEstado(fase);
+      };
+      const esperarDesbloqueo = () => esperarDesbloqueoPara(miControl.signal);
+      resultado = await propsRef.current.responder({ blob, signal: miControl.signal, onFase, esperarDesbloqueo });
+    } catch (e) {
+      falla = e;
+    } finally {
+      enVuelo -= 1;
+    }
 
-      setEstado('pensando');
-      const respuesta = await responderRef.current({ blob });
-      if (!respuesta) {
-        setEstado('escuchando');
+    if (control === miControl) control = null;
+
+    const finalizada = Boolean(resultado?.finalizada);
+    if (finalizada) retenerOcupado = true;
+    sincronizarOcupado();
+
+    if (miEpoca !== epoca) {
+      // Se apago el microfono a mitad del turno: la respuesta tardia no suena. Pero
+      // si era la despedida, la entrevista ya termino en el servidor y hay que
+      // pedir la evaluacion igual.
+      if (finalizada) {
+        await finalizarFueraDeTurno();
+      } else if (vad && !ocupado) {
+        // El microfono se volvio a encender con esta peticion en vuelo: lo que el
+        // candidato dijo entre tanto quedo esperando y ahora sale.
+        programarEnvio();
+      }
+      return;
+    }
+
+    if (falla && !miControl.signal.aborted) setError(textoDeError(falla));
+
+    let sono = false;
+    if (resultado?.wav) {
+      sono = await reproducir(resultado.wav, miEpoca);
+      if (miEpoca !== epoca) {
+        if (finalizada) await finalizarFueraDeTurno();
         return;
       }
-
-      setEstado('reproduciendo');
-      await reproducir(respuesta);
-    } catch (e) {
-      setError(e?.message ?? String(e));
-      setEstado('escuchando');
-    } finally {
-      ocupadoRef.current = false;
     }
-  }, [reproducir]);
+
+    ocupado = false;
+
+    if (finalizada) {
+      // La despedida ya sono. Se apaga el microfono ANTES de pedir la evaluacion:
+      // si quedara abierto, un "gracias" abriria otro turno del LLM que se cobra y
+      // queda fuera de la evaluacion.
+      await liberar();
+      setEstado('inactivo');
+      notificarFinalizada();
+      return;
+    }
+
+    setEstado('escuchando');
+
+    if (sono && pendientes.length > 0) {
+      // Eso se dijo ANTES de oir la pregunta nueva: no la responde, y pegarlo a la
+      // respuesta siguiente mezclaria dos turnos distintos en un solo audio.
+      pendientes = [];
+      setAviso('voz-descartada');
+    } else {
+      // Sin respuesta hablada de por medio, el candidato sigue en la misma
+      // pregunta: lo que agrego continua su respuesta.
+      recuperarPendientes();
+    }
+    programarEnvio();
+  }
+
+  // ── Ciclo de vida ─────────────────────────────────────────────────────────
+  // destroy() de @ricky0123/vad-web 0.0.30 lanza si el microfono o el worklet no
+  // llegaron a existir, y lo hace ANTES de liberar el modelo: tras cada arranque
+  // fallido la sesion ONNX quedaba viva en la memoria WASM hasta recargar.
+  async function soltarInstancia(instancia) {
+    if (!instancia) return;
+    let liberado = false;
+    const estadoInicial = instancia.initializationState;
+    if (estadoInicial === undefined || estadoInicial === 'initialized') {
+      try {
+        await instancia.destroy();
+        liberado = true;
+      } catch {
+        // arranque incompleto
+      }
+    }
+    if (!liberado) {
+      try {
+        await instancia.model?.release?.();
+      } catch {
+        // ya estaba liberado
+      }
+    }
+  }
+
+  // El detector corre sobre el mismo AudioContext. Si el navegador lo suspende
+  // (al cambiar de dispositivo de audio, o en Safari al ocultar la pestana), el
+  // detector queda sordo aunque la pantalla diga "escuchando".
+  function vigilarContexto(contexto, miEpoca) {
+    let temporizadorAviso = null;
+
+    const intentar = () => {
+      if (miEpoca !== epoca || contexto.state !== 'suspended') return;
+      contexto.resume().catch(() => {});
+      clearTimeout(temporizadorAviso);
+      temporizadorAviso = setTimeout(() => {
+        if (miEpoca === epoca && contexto.state === 'suspended') {
+          pausadoPorNavegador = true;
+          setError('El navegador pausó el audio del micrófono. Toca la página para reanudarlo, o apaga y enciende el modo voz.');
+        }
+      }, opcion('esperaReanudarMs', ESPERA_REANUDAR_MS));
+    };
+
+    const alCambiar = () => {
+      if (miEpoca !== epoca) return;
+      if (contexto.state === 'running' && pausadoPorNavegador) {
+        pausadoPorNavegador = false;
+        setError(null);
+      }
+      intentar();
+    };
+
+    contexto.addEventListener?.('statechange', alCambiar);
+    document.addEventListener('visibilitychange', intentar);
+    document.addEventListener('pointerdown', intentar);
+
+    return () => {
+      clearTimeout(temporizadorAviso);
+      contexto.removeEventListener?.('statechange', alCambiar);
+      document.removeEventListener('visibilitychange', intentar);
+      document.removeEventListener('pointerdown', intentar);
+    };
+  }
+
+  async function liberar() {
+    epoca += 1;
+    cancelarEnvio();
+    clearTimeout(colaAntieco);
+    colaAntieco = null;
+    normalPendiente = false;
+    pausadoPorNavegador = false;
+    segmentos = [];
+    pendientes = [];
+    control?.abort();
+    control = null;
+    callarEntrevistador();
+    resolverEsperasSegmento('liberado');
+    dejarDeVigilar?.();
+    dejarDeVigilar = null;
+
+    const vadViejo = vad;
+    const streamViejo = stream;
+    const ctxViejo = ctx;
+    vad = null;
+    stream = null;
+    ctx = null;
+    ganancia = null;
+    ocupado = false;
+    enSegmento = false;
+    hablaConfirmada = false;
+    sincronizarOcupado();
+
+    await soltarInstancia(vadViejo);
+    // destroy() NO detiene las pistas: como el hook le pasa su propio
+    // AudioContext, la biblioteca solo suelta lo que ella misma creo. Sin esto el
+    // navegador seguia grabando despues de "Apagar micrófono".
+    streamViejo?.getTracks().forEach((pista) => pista.stop());
+    if (ctxViejo && ctxViejo.state !== 'closed') {
+      try {
+        await ctxViejo.close();
+      } catch {
+        // ya estaba cerrado
+      }
+    }
+  }
 
   /**
-   * Debe llamarse DESDE UN CLIC del usuario. Ese gesto resuelve dos cosas a la
-   * vez: dispara el permiso del microfono y desbloquea la politica de autoplay
-   * (un AudioContext creado sin gesto previo nace suspendido).
+   * Debe llamarse DESDE UN CLIC del usuario: ese gesto dispara el permiso del
+   * microfono y desbloquea la politica de autoplay a la vez. Devuelve true si el
+   * microfono quedo escuchando.
    */
-  const iniciar = useCallback(async () => {
-    if (vadRef.current) return;
+  async function iniciar() {
+    if (vad) return true;
+    setError(null);
+    setAviso(null);
+
+    // Fuera de https o localhost el navegador no expone el microfono: por IP de la
+    // LAN navigator.mediaDevices ni siquiera existe.
+    if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError('El modo voz necesita abrir la aplicación desde https o desde localhost. En una dirección http por IP el navegador no permite usar el micrófono.');
+      setEstado('error');
+      return false;
+    }
+
+    epoca += 1;
+    const miEpoca = epoca;
+    setEstado('cargando');
+
+    let contexto = null;
+    let instancia = null;
+    let capturado = null;
 
     try {
-      setEstado('cargando');
-
       // Un solo AudioContext para capturar y reproducir: comparten reloj de
       // muestra, que es lo que hace manejable el barge-in.
-      const ctx = new AudioContext();
-      await ctx.resume();   // la biblioteca nunca lo llama por su cuenta
-      ctxRef.current = ctx;
+      contexto = new AudioContext();
+      await contexto.resume();   // la biblioteca nunca lo llama por su cuenta
 
-      const vad = await MicVAD.new({
-        // 'v5' tiene el issue abierto #262: no recibe su ventana de contexto y
-        // se degrada justo con voz baja. Un candidato nervioso habla bajo.
+      instancia = await MicVAD.new({
+        // 'v5' tiene el issue abierto #262: no recibe su ventana de contexto y se
+        // degrada justo con voz baja. Un candidato nervioso habla bajo.
         model: 'legacy',
-        startOnLoad: false,           // MicVAD.new arranca solo por omision
+        startOnLoad: false,
         baseAssetPath: RUTA_ASSETS,
         onnxWASMBasePath: RUTA_ASSETS,
-        audioContext: ctx,
+        audioContext: contexto,
         ortConfig: (ort) => {
           ort.env.wasm.numThreads = 1;
           ort.env.logLevel = 'error';
         },
-        redemptionMs: silencioMs,     // silencio que cierra el turno
-        preSpeechPadMs: 500,          // se antepone al segmento: no corta la 1a silaba
+        redemptionMs: opcion('silencioMs', SILENCIO_MS),
+        preSpeechPadMs: 500,             // se antepone al segmento: no corta la primera silaba
+        submitUserSpeechOnPause: false,  // apagar nunca debe disparar un turno
         ...NORMAL,
-        getStream: () => navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        }),
-        // Por omision pause() apaga el microfono. En modo conversacion lo
-        // queremos siempre vivo, o el barge-in seria imposible.
-        pauseStream: async () => {},
-        resumeStream: async (stream) => stream,
-
-        onSpeechRealStart: () => {
-          if (sonandoRef.current) callarEntrevistador();
+        getStream: async () => {
+          capturado = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+          return capturado;
         },
-        onSpeechEnd: (muestras) => { void procesarTurno(muestras); },
-        onVADMisfire: () => {},       // ruido corto: se descarta y no sale a la red
+        // Por omision pause() apaga el microfono; en modo conversacion no se pausa
+        // nunca. Las pistas se detienen a mano en liberar().
+        pauseStream: async () => {},
+        resumeStream: async (s) => s,
+
+        onSpeechStart: () => {
+          if (miEpoca !== epoca) return;
+          enSegmento = true;
+          hablaConfirmada = false;
+          cancelarEnvio();   // retomo: sigue siendo el mismo turno
+        },
+        onSpeechRealStart: () => {
+          if (miEpoca !== epoca) return;
+          hablaConfirmada = true;
+          if (sonando) callarEntrevistador();
+          aplicarNormalSiPendiente();
+        },
+        onSpeechEnd: (muestras) => {
+          if (miEpoca !== epoca) return;
+          enSegmento = false;
+          hablaConfirmada = false;
+          aplicarNormalSiPendiente();
+          alTerminarSegmento(muestras);
+          resolverEsperasSegmento('voz');
+        },
+        onVADMisfire: () => {
+          if (miEpoca !== epoca) return;
+          enSegmento = false;
+          hablaConfirmada = false;
+          aplicarNormalSiPendiente();
+          programarEnvio();   // era ruido: el envio pendiente vuelve a correr
+          resolverEsperasSegmento('ruido');
+        },
       });
+      if (miEpoca !== epoca) throw new Cancelado();
 
-      vadRef.current = vad;
-      await vad.start();
+      await instancia.start();
+      if (miEpoca !== epoca) throw new Cancelado();
+
+      // Las referencias se asignan SOLO cuando todo arranco bien. Antes vad quedaba
+      // apuntando a una instancia en error y el reintento no hacia nada.
+      ctx = contexto;
+      vad = instancia;
+      stream = capturado;
+      enSegmento = false;
+      hablaConfirmada = false;
+      normalPendiente = false;
+      dejarDeVigilar = vigilarContexto(contexto, miEpoca);
       setEstado('escuchando');
+      return true;
     } catch (e) {
-      setError(e?.message ?? String(e));
-      setEstado('error');
+      await soltarInstancia(instancia);
+      capturado?.getTracks().forEach((pista) => pista.stop());
+      if (contexto && contexto.state !== 'closed') {
+        try {
+          await contexto.close();
+        } catch {
+          // ya estaba cerrado
+        }
+      }
+      if (miEpoca === epoca && !(e instanceof Cancelado)) {
+        setError(textoDeInicio(e));
+        setEstado('error');
+      }
+      return false;
     }
-  }, [callarEntrevistador, procesarTurno, silencioMs]);
+  }
 
-  const detener = useCallback(async () => {
-    callarEntrevistador();
-    const vad = vadRef.current;
-    vadRef.current = null;
-    await vad?.destroy();
-    setEstado('inactivo');
-  }, [callarEntrevistador]);
+  function alCambiarBloqueo(valor) {
+    bloqueado = valor;
+    if (valor) {
+      cancelarEnvio();
+      return;
+    }
+    for (const listo of [...esperasDesbloqueo]) listo();
+    if (vad && !ocupado && (segmentos.length > 0 || pendientes.length > 0)) {
+      // Se dijo mientras salia un mensaje escrito y llegaba su respuesta: no responde
+      // a la pregunta nueva. Mismo criterio que tras una respuesta hablada.
+      segmentos = [];
+      pendientes = [];
+      setAviso('voz-descartada');
+    }
+  }
 
-  useEffect(() => () => {
-    const vad = vadRef.current;
-    const ctx = ctxRef.current;
-    vadRef.current = null;
-    ctxRef.current = null;
-    void vad?.destroy();
-    void ctx?.close();
+  function montar() {
+    desmontado = false;
+  }
+
+  async function desmontar() {
+    desmontado = true;
+    await liberar();
+  }
+
+  return { iniciar, liberar, alCambiarBloqueo, montar, desmontar };
+}
+
+/**
+ * @param {object} opciones
+ * @param {(datos: {blob: Blob, signal: AbortSignal, onFase: (fase: string) => void,
+ *   esperarDesbloqueo: () => Promise<void>}) => Promise<{wav: ArrayBuffer|null, finalizada?: boolean}|null>} opciones.responder
+ *   recibe el WAV de lo que dijo el candidato y devuelve el audio de la respuesta
+ * @param {() => void} [opciones.onFinalizada] tras la despedida, con el microfono ya apagado
+ * @param {(ocupado: boolean) => void} [opciones.onOcupadoChange] true mientras hay peticiones en vuelo o suena la despedida
+ * @param {boolean} [opciones.bloqueado] retiene los turnos, por ejemplo mientras se envia texto
+ * @param {number} [opciones.silencioMs] silencio que cierra cada segmento del detector
+ * @param {number} [opciones.pausaFinTurnoMs] espera extra antes de dar el turno por terminado
+ * @param {number} [opciones.margenSeguridadMs] margen para no colgarse si el audio no termina
+ * @param {number} [opciones.colaAntiecoMs] cuanto se mantiene el anti-eco tras terminar de sonar
+ * @param {number} [opciones.esperaReanudarMs] cuanto se espera a que el navegador reanude el audio
+ */
+export function useConversacionVoz(opciones) {
+  const [estado, setEstado] = useState('inactivo');
+  const [error, setError] = useState(null);
+  const [aviso, setAviso] = useState(null);
+  const propsRef = useRef(opciones);
+  const motorRef = useRef(null);
+
+  // El motor se crea bajo demanda y solo desde efectos o manejadores de eventos,
+  // nunca durante el render: asi el ref de las props no se lee mientras React pinta.
+  const obtenerMotor = useCallback(() => {
+    if (motorRef.current === null) {
+      motorRef.current = crearMotor({ propsRef, setEstado, setError, setAviso });
+    }
+    return motorRef.current;
   }, []);
 
-  return { estado, error, iniciar, detener, callarEntrevistador };
+  useEffect(() => {
+    propsRef.current = opciones;
+  });
+
+  const bloqueado = Boolean(opciones?.bloqueado);
+  useEffect(() => {
+    obtenerMotor().alCambiarBloqueo(bloqueado);
+  }, [obtenerMotor, bloqueado]);
+
+  // Al desmontar (por ejemplo al navegar a resultados) se suelta todo. montar()
+  // deshace el desmontaje simulado de React StrictMode en desarrollo.
+  useEffect(() => {
+    const motor = obtenerMotor();
+    motor.montar();
+    return () => {
+      void motor.desmontar();
+    };
+  }, [obtenerMotor]);
+
+  const iniciar = useCallback(() => obtenerMotor().iniciar(), [obtenerMotor]);
+
+  const detener = useCallback(async () => {
+    await obtenerMotor().liberar();
+    setEstado('inactivo');
+  }, [obtenerMotor]);
+
+  return { estado, error, aviso, iniciar, detener };
 }
 
 export default useConversacionVoz;

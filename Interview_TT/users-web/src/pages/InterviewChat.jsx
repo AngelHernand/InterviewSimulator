@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import interviewService from '../services/interviewService';
 import Spinner from '../components/UI/Spinner';
 import ModoVozPanel from '../components/ModoVozPanel';
+import { servidorRechazoMensaje } from '../services/errores';
 import {
   Send,
   StopCircle,
@@ -27,6 +28,38 @@ export default function InterviewChat() {
   const [loading, setLoading] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const [modoVozActivo, setModoVozActivo] = useState(false);
+  // true mientras un turno hablado tiene peticiones en vuelo (transcribir, LLM,
+  // sintetizar). Mientras tanto no se puede escribir ni finalizar: dos envios a la
+  // vez sobre la misma sesion toman el mismo numero de orden, y finalizar a mitad
+  // deja la ultima respuesta fuera de la evaluacion.
+  const [vozOcupada, setVozOcupada] = useState(false);
+
+  // Copias sincronas del estado de envio. Los useState se actualizan en el
+  // siguiente render; en esa ventana un Enter o un doble clic podian mandar dos
+  // mensajes a la vez o finalizar dos veces.
+  const sendingRef = useRef(false);
+  const vozOcupadaRef = useRef(false);
+  const endingRef = useRef(false);
+
+  const alCambiarVozOcupada = useCallback((valor) => {
+    vozOcupadaRef.current = valor;
+    setVozOcupada(valor);
+  }, []);
+
+  const retirarMensaje = useCallback((idLocal) => {
+    setMessages((prev) => prev.filter((m) => m.idLocal !== idLocal));
+  }, []);
+
+  // Si un envio se quedo sin respuesta (red caida o tiempo agotado) no se sabe
+  // si el servidor lo guardo: se vuelve a leer el historial en vez de adivinar.
+  const resincronizar = useCallback(async () => {
+    try {
+      const result = await interviewService.getSession(sessionId);
+      if (result.success) setMessages(result.data.mensajes || []);
+    } catch {
+      // se reintentara en la siguiente carga de la pagina
+    }
+  }, [sessionId]);
 
   // Cargar sesion existente
   useEffect(() => {
@@ -81,12 +114,14 @@ export default function InterviewChat() {
 
   const handleSend = async () => {
     const texto = input.trim();
-    if (!texto || sending) return;
+    if (!texto || sendingRef.current || vozOcupadaRef.current || endingRef.current) return;
 
     // Agregar mensaje del candidato inmediatamente
-    const msgCandidato = { rol: 'candidato', contenido: texto, timestamp: new Date().toISOString() };
+    const idLocal = `texto-${Date.now()}`;
+    const msgCandidato = { rol: 'candidato', contenido: texto, timestamp: new Date().toISOString(), idLocal };
     setMessages((prev) => [...prev, msgCandidato]);
     setInput('');
+    sendingRef.current = true;
     setSending(true);
 
     try {
@@ -96,23 +131,35 @@ export default function InterviewChat() {
 
         // Si el modelo detectó despedida, auto-finalizar la entrevista
         if (result.data.entrevistaFinalizada) {
+          sendingRef.current = false;
           setSending(false);
           await handleEnd();
           return;
         }
       } else {
+        retirarMensaje(idLocal);
         toast.error(result.message || 'Error al enviar mensaje');
       }
-    } catch {
+    } catch (e) {
+      // Si el servicio rechazo el mensaje, no quedo guardado; con cualquier otra
+      // falla no se sabe si se guardo, y se relee el historial.
+      if (servidorRechazoMensaje(e)) retirarMensaje(idLocal);
+      else resincronizar();
       toast.error('Error de conexion');
     } finally {
+      sendingRef.current = false;
       setSending(false);
       inputRef.current?.focus();
     }
   };
 
-  const handleEnd = async () => {
-    if (ending) return;
+  const handleEnd = async ({ desdeVoz = false } = {}) => {
+    if (endingRef.current) return;
+    // Un clic manual no finaliza con un envio en vuelo: su respuesta quedaria fuera
+    // de la evaluacion. El cierre automatico por voz ya espero a la despedida.
+    if (!desdeVoz && (sendingRef.current || vozOcupadaRef.current)) return;
+
+    endingRef.current = true;
     setEnding(true);
 
     try {
@@ -122,10 +169,12 @@ export default function InterviewChat() {
         navigate(`/interview/${sessionId}/results`, { state: { evaluation: result.data } });
       } else {
         toast.error(result.message || 'Error al finalizar');
+        endingRef.current = false;
         setEnding(false);
       }
     } catch {
       toast.error('Error al finalizar la entrevista');
+      endingRef.current = false;
       setEnding(false);
     }
   };
@@ -176,8 +225,8 @@ export default function InterviewChat() {
 
           {/* End button */}
           <button
-            onClick={handleEnd}
-            disabled={ending}
+            onClick={() => handleEnd()}
+            disabled={ending || sending || vozOcupada}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-red-50 text-red-600 hover:bg-red-100 transition-colors disabled:opacity-50"
           >
             {ending ? <Spinner size="sm" /> : <StopCircle size={14} />}
@@ -230,7 +279,7 @@ export default function InterviewChat() {
             </div>
             <div className="bg-white border border-neutral-200 rounded-xl px-4 py-3 shadow-sm">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm text-neutral-500">El entrevistador esta escribiendo</span>
+                <span className="text-sm text-neutral-500">{sessionInfo?.entrevistadorNombre || 'El entrevistador'} está escribiendo</span>
                 <span className="flex gap-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -250,10 +299,16 @@ export default function InterviewChat() {
           <ModoVozPanel
             sessionId={sessionId}
             vozSid={sessionInfo.vozSid}
+            entrevistadorNombre={sessionInfo.entrevistadorNombre}
             activo={modoVozActivo}
             onActivoChange={setModoVozActivo}
+            bloqueado={sending}
+            finalizando={ending}
+            onOcupadoChange={alCambiarVozOcupada}
             onTurno={(mensaje) => setMessages((prev) => [...prev, mensaje])}
-            onFinalizada={handleEnd}
+            onRetirarMensaje={retirarMensaje}
+            onResincronizar={resincronizar}
+            onFinalizada={() => handleEnd({ desdeVoz: true })}
           />
         </div>
       )}
@@ -267,7 +322,7 @@ export default function InterviewChat() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Escribe tu respuesta..."
-            disabled={sending || ending}
+            disabled={sending || ending || vozOcupada}
             rows={1}
             className="flex-1 resize-none rounded-lg border border-neutral-300 px-4 py-2.5 text-sm text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50 disabled:bg-neutral-50"
             style={{ minHeight: 42, maxHeight: 120 }}
@@ -278,7 +333,7 @@ export default function InterviewChat() {
           />
           <button
             onClick={handleSend}
-            disabled={!input.trim() || sending || ending}
+            disabled={!input.trim() || sending || ending || vozOcupada}
             className="shrink-0 flex items-center justify-center w-10 h-10 rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Send size={16} />

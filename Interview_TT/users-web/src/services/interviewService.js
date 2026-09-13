@@ -14,9 +14,12 @@ const interviewService = {
     return response.data;
   },
 
-  // Enviar mensaje del candidato y recibir respuesta del entrevistador
+  // Enviar mensaje del candidato y recibir respuesta del entrevistador.
+  // Timeout 290 s, justo bajo el corte de nginx (300 s). Con 120 s el navegador se
+  // rendia mientras el servidor seguia reintentando, y la respuesta quedaba
+  // guardada sin que la pantalla la mostrara.
   async sendMessage(sessionId, mensaje) {
-    const response = await api.post(`/interviews/${sessionId}/messages`, { mensaje }, { timeout: 120000 });
+    const response = await api.post(`/interviews/${sessionId}/messages`, { mensaje }, { timeout: 290000 });
     return response.data;
   },
 

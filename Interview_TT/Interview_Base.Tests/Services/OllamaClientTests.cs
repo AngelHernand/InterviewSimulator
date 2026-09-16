@@ -182,6 +182,48 @@ public class OllamaClientTests
     }
 
     [Fact]
+    public async Task Chat_SystemConsecutivos_SeUnenEnUnoConElMismoTexto()
+    {
+        // El orquestador manda el prompt base y la instrucción del turno por separado
+        // (para la caché de Claude); el modelo local debe seguir recibiendo un solo
+        // system con exactamente la cadena de antes.
+        HttpRequestMessage? capturedRequest = null;
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ValidOllamaResponse("ok"), Encoding.UTF8, "application/json")
+            });
+        var http = new HttpClient(handler.Object) { BaseAddress = new Uri("http://localhost:11434") };
+        var client = new OllamaClient(http, BuildConfig(), NullLogger<OllamaClient>.Instance);
+
+        await client.ChatAsync(new ChatRequest
+        {
+            Messages = new()
+            {
+                new() { Role = "system", Content = "PROMPT BASE" },
+                new() { Role = "system", Content = "\n\n=== INSTRUCCIÓN PRIORITARIA ===\nhaz X" },
+                new() { Role = "assistant", Content = "Hola" },
+                new() { Role = "user", Content = "Soy Roberto" }
+            }
+        });
+
+        var bodyJson = await capturedRequest!.Content!.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(bodyJson);
+        var mensajes = doc.RootElement.GetProperty("messages");
+        mensajes.GetArrayLength().Should().Be(3);
+        mensajes[0].GetProperty("role").GetString().Should().Be("system");
+        mensajes[0].GetProperty("content").GetString()
+            .Should().Be("PROMPT BASE\n\n=== INSTRUCCIÓN PRIORITARIA ===\nhaz X");
+        mensajes[1].GetProperty("role").GetString().Should().Be("assistant");
+        mensajes[2].GetProperty("role").GetString().Should().Be("user");
+    }
+
+    [Fact]
     public async Task IsAvailable_RespuestaOK_DebeRetornarTrue()
     {
         var (http, _) = BuildHttp(HttpStatusCode.OK, "{ \"models\": [] }");

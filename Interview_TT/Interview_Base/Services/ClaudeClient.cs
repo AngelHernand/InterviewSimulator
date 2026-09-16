@@ -16,13 +16,14 @@ namespace Interview_Base.Services;
 // - El ApiKey se lee de Claude:ApiKey o de la env var ANTHROPIC_API_KEY (la
 //   primera que esté presente). Si no hay key, ChatAsync devuelve error en
 //   ChatResult — no lanza — para que el orquestador híbrido pueda caer a Qwen.
-// - Anthropic separa system del array de messages: el primer system message del
-//   ChatRequest se promueve al campo top-level "system". Se concatenan si hay
-//   varios. Los demás roles (user/assistant) van en "messages".
-// - Prompt caching del system: si el prompt es lo suficientemente largo (>1024
-//   tokens en Opus/Sonnet) Anthropic acepta cache_control:ephemeral y la
-//   reutilización ronda los 5 minutos. Marcamos siempre — si no califica
-//   simplemente no se cachea, sin error.
+// - Anthropic separa system del array de messages: los system messages del
+//   ChatRequest van al campo top-level "system", cada uno como su propio bloque de
+//   texto y en el mismo orden. Los demás roles (user/assistant) van en "messages".
+// - Prompt caching del system: la marca cache_control:ephemeral va SOLO en el
+//   primer bloque, el prompt base, que es idéntico en toda la sesión. Lo que cambia
+//   por turno (la instrucción del turno) va en bloques posteriores, fuera del
+//   prefijo cacheado. La caché dura unos 5 minutos y se renueva con cada lectura;
+//   si el prompt es demasiado corto para cachearse simplemente no se cachea, sin error.
 // - Tier 1M contexto: requiere header anthropic-beta. Habilitable por config.
 public class ClaudeClient : IChatClient
 {
@@ -67,13 +68,13 @@ public class ClaudeClient : IChatClient
             return new ChatResult { Error = "ANTHROPIC_API_KEY no configurada" };
         }
 
-        var (systemText, conversation) = SplitSystemAndMessages(request.Messages);
+        var (systemParts, conversation) = SplitSystemAndMessages(request.Messages);
         if (conversation.Count == 0)
         {
             return new ChatResult { Error = "ChatRequest sin mensajes user/assistant — Claude requiere al menos uno" };
         }
 
-        var body = BuildRequestBody(systemText, conversation, request);
+        var body = BuildRequestBody(systemParts, conversation, request);
         var json = JsonSerializer.Serialize(body, JsonOptions);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "/v1/messages")
@@ -147,7 +148,7 @@ public class ClaudeClient : IChatClient
         }
     }
 
-    private static (string SystemText, List<ChatMessage> Conversation) SplitSystemAndMessages(
+    private static (List<string> SystemParts, List<ChatMessage> Conversation) SplitSystemAndMessages(
         List<ChatMessage> messages)
     {
         var systemParts = new List<string>();
@@ -155,28 +156,32 @@ public class ClaudeClient : IChatClient
         foreach (var m in messages)
         {
             if (string.Equals(m.Role, "system", StringComparison.OrdinalIgnoreCase))
-                systemParts.Add(m.Content);
+            {
+                // Anthropic rechaza bloques de texto vacíos
+                if (!string.IsNullOrWhiteSpace(m.Content))
+                    systemParts.Add(m.Content);
+            }
             else
+            {
                 convo.Add(m);
+            }
         }
-        return (string.Join("\n\n", systemParts), convo);
+        return (systemParts, convo);
     }
 
-    private object BuildRequestBody(string systemText, List<ChatMessage> conversation, ChatRequest request)
+    private object BuildRequestBody(List<string> systemParts, List<ChatMessage> conversation, ChatRequest request)
     {
-        // System como array para poder marcar cache_control. Si está vacío, omitimos.
-        object? systemPayload = null;
-        if (!string.IsNullOrWhiteSpace(systemText))
+        // Un bloque por system message y la marca de caché SOLO en el primero. Si la
+        // marca fuera en el último bloque, el prefijo cacheado incluiría la instrucción
+        // del turno, que cambia cada vez, y la caché no se leería nunca.
+        object[]? systemPayload = null;
+        if (systemParts.Count > 0)
         {
-            systemPayload = new[]
-            {
-                new
-                {
-                    type = "text",
-                    text = systemText,
-                    cache_control = new { type = "ephemeral" }
-                }
-            };
+            systemPayload = systemParts
+                .Select((texto, i) => i == 0
+                    ? (object)new { type = "text", text = texto, cache_control = new { type = "ephemeral" } }
+                    : new { type = "text", text = texto })
+                .ToArray();
         }
 
         var msgs = conversation.Select(m => new

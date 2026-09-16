@@ -14,6 +14,12 @@ import {
   Bot,
 } from 'lucide-react';
 
+// Mismo tope que Interview:MaxCaracteresPorMensaje en el backend. No se usa
+// maxLength en el cuadro de texto: el navegador cortaba en silencio un pegado
+// largo y se enviaba la respuesta incompleta sin que el candidato lo notara.
+const MAX_CARACTERES_MENSAJE = 15000;
+const formatoNumero = (n) => n.toLocaleString('es-MX');
+
 export default function InterviewChat() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
@@ -115,6 +121,11 @@ export default function InterviewChat() {
   const handleSend = async () => {
     const texto = input.trim();
     if (!texto || sendingRef.current || vozOcupadaRef.current || endingRef.current) return;
+    if (texto.length > MAX_CARACTERES_MENSAJE) {
+      // El texto se queda en el cuadro para que el candidato lo resuma
+      toast.error(`Tu mensaje es demasiado largo: el máximo es de ${formatoNumero(MAX_CARACTERES_MENSAJE)} caracteres. Resúmelo y vuelve a enviarlo.`);
+      return;
+    }
 
     // Agregar mensaje del candidato inmediatamente
     const idLocal = `texto-${Date.now()}`;
@@ -195,6 +206,7 @@ export default function InterviewChat() {
   }
 
   // Solo mostrar tiempo transcurrido, sin límite
+  const mensajeExcedido = input.length > MAX_CARACTERES_MENSAJE;
 
   return (
     <div className="flex flex-col" style={{ height: 'calc(100vh - 56px)' }}>
@@ -333,12 +345,17 @@ export default function InterviewChat() {
           />
           <button
             onClick={handleSend}
-            disabled={!input.trim() || sending || ending || vozOcupada}
+            disabled={!input.trim() || mensajeExcedido || sending || ending || vozOcupada}
             className="shrink-0 flex items-center justify-center w-10 h-10 rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Send size={16} />
           </button>
         </div>
+        {mensajeExcedido && (
+          <p className="mt-1.5 text-xs text-red-600">
+            {formatoNumero(input.length)} / {formatoNumero(MAX_CARACTERES_MENSAJE)} caracteres: resume tu respuesta para poder enviarla.
+          </p>
+        )}
       </div>
     </div>
   );

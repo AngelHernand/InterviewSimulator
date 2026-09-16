@@ -33,8 +33,9 @@ public class InterviewServiceTests
     private readonly Mock<IChunkReranker> _reranker = new();
     private readonly Mock<IPublishEndpoint> _publish = new();
 
-    private static IConfiguration BuildConfig() =>
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    private static IConfiguration BuildConfig(Dictionary<string, string?>? extra = null)
+    {
+        var valores = new Dictionary<string, string?>
         {
             ["Interview:PreguntasTecnicasCount"] = "10",
             ["Interview:DocumentosTecnicosCount"] = "5",
@@ -42,13 +43,17 @@ public class InterviewServiceTests
             ["Interview:MaxMensajesPorSesion"] = "50",
             ["Interview:MaxDuracionMinutos"] = "120",
             ["Interview:Reranking:PoolMultiplier"] = "4"
-        }).Build();
+        };
+        if (extra is not null)
+            foreach (var (clave, valor) in extra) valores[clave] = valor;
+        return new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
+    }
 
-    private InterviewService BuildService() => new(
+    private InterviewService BuildService(Dictionary<string, string?>? extra = null) => new(
         _chat.Object, _qdrant.Object, _behavioral.Object,
         _store.Object, _audit.Object, _profiles.Object,
         _reranker.Object, new MisconductDetector(), _publish.Object, new CatalogoVocesSupertonic(semilla: 7),
-        BuildConfig(), NullLogger<InterviewService>.Instance);
+        BuildConfig(extra), NullLogger<InterviewService>.Instance);
 
     // ── Helpers de seeding ──────────────────────────────────
 
@@ -386,7 +391,7 @@ public class InterviewServiceTests
 
         result.Success.Should().BeTrue();
         capturedReq.Should().NotBeNull();
-        var system = capturedReq!.Messages.First(m => m.Role == "system").Content;
+        var system = string.Concat(capturedReq!.Messages.Where(m => m.Role == "system").Select(m => m.Content));
         system.Should().Contain("INSTRUCCIÓN PRIORITARIA");
         system.Should().Contain("conductual");
         system.Should().Contain("Conflicto"); // competencia del primer behavioral
@@ -413,7 +418,7 @@ public class InterviewServiceTests
             new SendMessageRequestDto { Mensaje = "respondí lo conductual" }, userId);
 
         result.Success.Should().BeTrue();
-        var system = capturedReq!.Messages.First(m => m.Role == "system").Content;
+        var system = string.Concat(capturedReq!.Messages.Where(m => m.Role == "system").Select(m => m.Content));
         system.Should().Contain("INSTRUCCIÓN PRIORITARIA");
         system.Should().Contain("TÉCNICO");
         system.Should().NotContain("conductual\nEs"); // no mezcla con conductual
@@ -444,7 +449,7 @@ public class InterviewServiceTests
         result.Success.Should().BeTrue();
         result.Data!.EntrevistaFinalizada.Should().BeTrue();
         result.Data.Contenido.Should().NotContain("[FIN_ENTREVISTA]"); // marcador removido
-        var system = capturedReq!.Messages.First(m => m.Role == "system").Content;
+        var system = string.Concat(capturedReq!.Messages.Where(m => m.Role == "system").Select(m => m.Content));
         system.Should().Contain("TERMINA en este turno");
         system.Should().Contain("FIN_ENTREVISTA");
     }
@@ -571,6 +576,144 @@ public class InterviewServiceTests
         result.Data!.Contenido.Should().Be("Recuperado.");
         llamadas.Should().Be(2);
         _store.Verify(s => s.DeleteMessageByOrdenAsync(sesion.Id, It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Send_InstruccionDelTurno_VaAparteYElPromptBaseQuedaIntacto()
+    {
+        // Para que Anthropic lea el prompt base de la caché, ese primer system tiene que
+        // ser idéntico en todos los turnos: la instrucción del turno va en uno posterior.
+        var userId = Guid.NewGuid();
+        var sesion = BuildSession(userId);
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns: 1);
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+
+        ChatRequest? capturedReq = null;
+        _chat.Setup(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ChatRequest, CancellationToken>((r, _) => capturedReq = r)
+            .ReturnsAsync(new ChatResult { Content = "Cuéntame de una vez que tuviste un conflicto." });
+
+        var result = await BuildService().SendMessageAsync(sesion.Id,
+            new SendMessageRequestDto { Mensaje = "Soy Roberto" }, userId);
+
+        result.Success.Should().BeTrue();
+        var sistemas = capturedReq!.Messages.Where(m => m.Role == "system").ToList();
+        sistemas.Should().HaveCount(2);
+        sistemas[0].Content.Should().Be("PROMPT BASE DE LA ENTREVISTA");
+        sistemas[1].Content.Should().StartWith("\n\n=== INSTRUCCIÓN PRIORITARIA");
+        capturedReq.Messages.Take(2).Should().OnlyContain(m => m.Role == "system");
+    }
+
+    [Fact]
+    public async Task Send_SegundoIntento_QuitaSoloLaInstruccionDelTurno()
+    {
+        var userId = Guid.NewGuid();
+        var sesion = BuildSession(userId);
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns: 1);
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+
+        var pedidos = new List<ChatRequest>();
+        _chat.Setup(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ChatRequest, CancellationToken>((r, _) => pedidos.Add(r))
+            .ReturnsAsync(() => pedidos.Count < 2
+                ? new ChatResult { Content = "", Error = "timeout" }
+                : new ChatResult { Content = "Sigamos." });
+
+        var result = await BuildService().SendMessageAsync(sesion.Id,
+            new SendMessageRequestDto { Mensaje = "Soy Roberto" }, userId);
+
+        result.Success.Should().BeTrue();
+        pedidos.Should().HaveCount(2);
+        var sistemas = pedidos[1].Messages.Where(m => m.Role == "system").ToList();
+        sistemas.Should().ContainSingle().Which.Content.Should().Be("PROMPT BASE DE LA ENTREVISTA");
+        pedidos[1].Messages.Count(m => m.Role != "system")
+            .Should().Be(pedidos[0].Messages.Count(m => m.Role != "system"));
+    }
+
+    [Fact]
+    public async Task Send_TercerIntentoConClaude_NoRecortaElHistorial()
+    {
+        // Con 1M tokens de contexto recortar no rescata nada: solo haría que el
+        // entrevistador olvidara la conversación.
+        var userId = Guid.NewGuid();
+        var sesion = BuildSession(userId);
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns: 6);
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+
+        var pedidos = new List<ChatRequest>();
+        _chat.Setup(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ChatRequest, CancellationToken>((r, _) => pedidos.Add(r))
+            .ReturnsAsync(() => pedidos.Count < 3
+                ? new ChatResult { Content = "", Error = "timeout" }
+                : new ChatResult { Content = "Sigamos." });
+
+        var result = await BuildService().SendMessageAsync(sesion.Id,
+            new SendMessageRequestDto { Mensaje = "Mi respuesta" }, userId);
+
+        result.Success.Should().BeTrue();
+        pedidos.Should().HaveCount(3);
+        var conversacionCompleta = pedidos[0].Messages.Count(m => m.Role != "system");
+        conversacionCompleta.Should().BeGreaterThan(6);
+        pedidos[2].Messages.Count(m => m.Role != "system").Should().Be(conversacionCompleta);
+        pedidos[2].Messages.Should().BeEquivalentTo(pedidos[0].Messages, o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public async Task Send_TercerIntentoConModeloLocal_RecortaPeroConservaPromptEInstruccion()
+    {
+        var userId = Guid.NewGuid();
+        var sesion = BuildSession(userId);
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns: 6);
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+
+        var pedidos = new List<ChatRequest>();
+        _chat.Setup(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ChatRequest, CancellationToken>((r, _) => pedidos.Add(r))
+            .ReturnsAsync(() => pedidos.Count < 3
+                ? new ChatResult { Content = "", Error = "timeout" }
+                : new ChatResult { Content = "Sigamos." });
+
+        var result = await BuildService(new() { ["Llm:Provider"] = "ollama" }).SendMessageAsync(sesion.Id,
+            new SendMessageRequestDto { Mensaje = "Mi respuesta" }, userId);
+
+        result.Success.Should().BeTrue();
+        pedidos.Should().HaveCount(3);
+        pedidos[2].Messages.Count(m => m.Role != "system").Should().Be(6);
+        var sistema = string.Concat(pedidos[2].Messages.Where(m => m.Role == "system").Select(m => m.Content));
+        sistema.Should().StartWith("PROMPT BASE DE LA ENTREVISTA");
+        sistema.Should().Contain("INSTRUCCIÓN PRIORITARIA");
+    }
+
+    [Fact]
+    public async Task Send_MensajeDemasiadoLargo_DebeFallarSinLlamarAlLlmNiGuardar()
+    {
+        var userId = Guid.NewGuid();
+        var service = BuildService(new() { ["Interview:MaxCaracteresPorMensaje"] = "100" });
+
+        var result = await service.SendMessageAsync(Guid.NewGuid(),
+            new SendMessageRequestDto { Mensaje = new string('a', 101) }, userId);
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().Contain("demasiado largo").And.Contain("100");
+        _chat.Verify(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        _store.Verify(s => s.AddMessageAsync(It.IsAny<Guid>(), It.IsAny<InterviewMessage>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Send_MensajeJustoEnElLimite_NoSeRechazaPorLargo()
+    {
+        var service = BuildService(new() { ["Interview:MaxCaracteresPorMensaje"] = "100" });
+
+        // La sesión no existe: debe fallar por eso, no por el largo
+        var result = await service.SendMessageAsync(Guid.NewGuid(),
+            new SendMessageRequestDto { Mensaje = new string('a', 100) }, Guid.NewGuid());
+
+        result.Success.Should().BeFalse();
+        result.Message.Should().NotContain("demasiado largo");
     }
 
     [Fact]

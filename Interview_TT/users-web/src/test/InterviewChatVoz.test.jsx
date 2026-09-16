@@ -261,6 +261,23 @@ describe('InterviewChat con modo voz', () => {
     await waitFor(() => expect(screen.getByText('Daniela está pensando...')).toBeInTheDocument(), ESPERA);
   });
 
+  it('un mensaje escrito de más de 15000 caracteres no se corta ni se envía: avisa y el texto se queda', async () => {
+    await renderizar();
+    const largo = 'a'.repeat(15001);
+
+    fireEvent.change(cuadroDeTexto(), { target: { value: largo } });
+    expect(cuadroDeTexto()).not.toHaveAttribute('maxLength');
+    expect(screen.getByText(/15,001 \/ 15,000 caracteres/)).toBeInTheDocument();
+
+    await act(async () => { fireEvent.keyDown(cuadroDeTexto(), { key: 'Enter' }); });
+    expect(servicios.sendMessage).not.toHaveBeenCalled();
+    expect(cuadroDeTexto()).toHaveValue(largo);
+
+    // Al resumirlo por debajo del tope el aviso desaparece
+    fireEvent.change(cuadroDeTexto(), { target: { value: 'a'.repeat(15000) } });
+    expect(screen.queryByText(/caracteres: resume tu respuesta/)).not.toBeInTheDocument();
+  });
+
   it('el indicador de escritura tambien usa el nombre de quien entrevista', async () => {
     const llm = diferido();
     servicios.sendMessage.mockReturnValue(llm.promesa);

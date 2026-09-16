@@ -38,13 +38,32 @@ public class OllamaClient : IOllamaClient, IChatClient
         return content;
     }
 
+    // El orquestador manda el prompt base y la instrucción del turno como system
+    // messages separados, para que Claude cachee el primero. El modelo local se probó
+    // con un solo system (con un system aparte, Llama 3.1 llegó a emitir EOS de
+    // inmediato), así que aquí se vuelven a unir: la instrucción ya trae su separador
+    // al inicio y la concatenación reproduce exactamente la cadena de antes.
+    private static List<ChatMessage> FusionarSystemConsecutivos(List<ChatMessage> mensajes)
+    {
+        var resultado = new List<ChatMessage>();
+        foreach (var m in mensajes)
+        {
+            var anterior = resultado.Count > 0 ? resultado[^1] : null;
+            if (anterior is not null && m.Role == "system" && anterior.Role == "system")
+                resultado[^1] = new ChatMessage { Role = "system", Content = anterior.Content + m.Content };
+            else
+                resultado.Add(m);
+        }
+        return resultado;
+    }
+
     // Implementación de IChatClient. Traduce ChatRequest → OllamaRequest y devuelve
     // ChatResult con métricas (latencia, tokens) que el shadow logger necesita.
     public async Task<ChatResult> ChatAsync(ChatRequest request, CancellationToken ct = default)
     {
         var ollamaReq = new OllamaRequest
         {
-            Messages = request.Messages
+            Messages = FusionarSystemConsecutivos(request.Messages)
                 .Select(m => new OllamaChatMessage { Role = m.Role, Content = m.Content })
                 .ToList(),
             Options = new OllamaOptions

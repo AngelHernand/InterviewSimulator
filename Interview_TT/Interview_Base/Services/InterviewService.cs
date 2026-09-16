@@ -2,6 +2,7 @@ using System.Text.Json;
 using Interview_Base.DTOs.Common;
 using Interview_Base.DTOs.Interview;
 using Interview_Base.DTOs.User;
+using Interview_Base.Extensions;
 using Interview_Base.Models;
 using Interview_Base.Models.Interview;
 using Interview_Base.Services.Interfaces;
@@ -443,6 +444,15 @@ public class InterviewService : IInterviewService
         if (string.IsNullOrWhiteSpace(request.Mensaje))
             return ApiResponseDto<InterviewMessageDto>.Fail("El mensaje no puede estar vacío.");
 
+        // Tope de largo por mensaje. Sin él, pegar un documento enorme llegaba al LLM,
+        // la API lo rechazaba por exceder el contexto y el candidato solo veía "tardó
+        // demasiado". Un turno hablado no llega al tope: nginx corta el audio en 20 MB
+        // (unos 10 minutos de voz, del orden de 10 mil caracteres transcritos).
+        var maxCaracteres = int.TryParse(_config["Interview:MaxCaracteresPorMensaje"], out var mc) ? mc : 15000;
+        if (request.Mensaje.Length > maxCaracteres)
+            return ApiResponseDto<InterviewMessageDto>.Fail(
+                $"Tu mensaje es demasiado largo: el máximo es de {maxCaracteres} caracteres. Resúmelo y vuelve a enviarlo.");
+
         var session = await _store.GetByIdAsync(sessionId);
         if (session is null)
             return ApiResponseDto<InterviewMessageDto>.Fail("Sesión de entrevista no encontrada.");
@@ -511,26 +521,38 @@ public class InterviewService : IInterviewService
         {
             forced = BuildForcedTurnInstruction(session, proximoTurno);
         }
+        //
+        // La instrucción va en un mensaje de sistema APARTE, justo después del prompt
+        // base. Antes se pegaba al final del prompt base; como cambia en cada turno, el
+        // prompt completo dejaba de coincidir con la caché de Anthropic y sus ~7 mil
+        // tokens se volvían a cobrar enteros en casi todos los turnos. Separado, el
+        // prompt base es idéntico en toda la sesión y se lee de la caché.
+        // El texto empieza con el mismo separador que antes: un cliente que necesita un
+        // solo system (Ollama) concatena las partes y recibe exactamente la misma cadena.
         if (!string.IsNullOrEmpty(forced))
         {
-            chatMessages[0] = new ChatMessage
+            chatMessages.Insert(1, new ChatMessage
             {
                 Role = "system",
-                Content = chatMessages[0].Content
-                    + "\n\n=== INSTRUCCIÓN PRIORITARIA PARA TU SIGUIENTE RESPUESTA ==="
+                Content = "\n\n=== INSTRUCCIÓN PRIORITARIA PARA TU SIGUIENTE RESPUESTA ==="
                     + "\n(Esta nota es interna, no la cites al candidato.)\n"
                     + forced
-            };
+            });
         }
 
         // Llamar al chat client con retry escalonado:
-        //   intento 1: input completo (system con forced anexado + historial + user)
-        //   intento 2: SIN forced (system limpio) — por si el forced confunde al modelo
-        //   intento 3: historial recortado a últimos 6 mensajes — por si contexto se desbordó
+        //   intento 1: input completo (prompt base + instrucción del turno + historial + user)
+        //   intento 2: SIN la instrucción del turno — por si confunde al modelo
+        //   intento 3: con el modelo local, historial recortado a los últimos 6 mensajes
+        //              por si se desbordó su contexto. Con Claude (1M tokens, muy por
+        //              encima de lo que ocupa una entrevista) recortar no rescata nada y
+        //              solo hace que el entrevistador olvide la conversación: se repite
+        //              la petición completa.
         // Si los 3 fallan, borramos el mensaje del candidato y devolvemos error.
         string respuesta = string.Empty;
         const int maxIntentos = 3;
         Exception? ultimoError = null;
+        var recortarEnUltimoIntento = ServiceExtensions.ResolverProveedorLlm(_config) == ProveedorLlm.Ollama;
 
         for (int intento = 1; intento <= maxIntentos; intento++)
         {
@@ -541,16 +563,14 @@ public class InterviewService : IInterviewService
             }
             else if (intento == 2)
             {
-                // System limpio sin forced
-                var systemLimpio = string.IsNullOrEmpty(forced)
-                    ? chatMessages[0].Content
-                    : session.SystemPrompt;
-                msgs = new List<ChatMessage> { new() { Role = "system", Content = systemLimpio } };
-                msgs.AddRange(chatMessages.Skip(1));
+                // Solo el prompt base (índice 0) y la conversación, sin la instrucción del turno
+                msgs = chatMessages.Where((m, i) => i == 0 || m.Role != "system").ToList();
             }
             else
             {
-                msgs = RecortarHistorial(chatMessages, mantenerUltimos: 6);
+                msgs = recortarEnUltimoIntento
+                    ? RecortarHistorial(chatMessages, mantenerUltimos: 6)
+                    : chatMessages;
             }
 
             try
@@ -1177,14 +1197,10 @@ public class InterviewService : IInterviewService
     // de conversación. Útil si el LLM colapsa por contexto desbordado.
     private static List<ChatMessage> RecortarHistorial(List<ChatMessage> originales, int mantenerUltimos)
     {
-        // El primer system es el prompt principal — siempre se conserva
-        var systemPrincipal = originales.FirstOrDefault(m => m.Role == "system");
-        var conversacion = originales.Where(m => m.Role != "system").ToList();
-        var ultimos = conversacion.TakeLast(mantenerUltimos).ToList();
-        var resultado = new List<ChatMessage>();
-        if (systemPrincipal is not null) resultado.Add(systemPrincipal);
-        resultado.AddRange(ultimos);
-        return resultado;
+        // Los mensajes de sistema (prompt base e instrucción del turno) se conservan siempre
+        var sistema = originales.Where(m => m.Role == "system");
+        var ultimos = originales.Where(m => m.Role != "system").TakeLast(mantenerUltimos);
+        return sistema.Concat(ultimos).ToList();
     }
 
     // Detecta despedidas típicas para auto-cerrar cuando el LLM olvida el marcador.

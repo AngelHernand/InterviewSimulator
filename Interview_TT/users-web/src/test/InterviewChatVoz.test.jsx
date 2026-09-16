@@ -58,6 +58,8 @@ let microfono;
 let finAutomatico = true;
 let fuentes = [];
 
+const ahora = () => new Date().toISOString();
+
 const SESION = {
   estado: 'EnCurso',
   vozSid: 2,
@@ -115,10 +117,11 @@ function diferido() {
 }
 
 const hablar = () => act(async () => { vad.opciones.onSpeechEnd(new Float32Array(16000)); });
-const cuadroDeTexto = () => screen.getByPlaceholderText('Escribe tu respuesta...');
 const botonFinalizar = () => screen.getByRole('button', { name: /Finalizar/ });
+const botonInicio = () => screen.getByRole('button', { name: /Comenzar entrevista|Reanudar entrevista/ });
 
-async function renderizar() {
+async function renderizar(sesion = SESION) {
+  servicios.getSession.mockResolvedValue({ success: true, data: sesion });
   render(
     <MemoryRouter initialEntries={['/interview/abc']}>
       <Routes>
@@ -127,13 +130,13 @@ async function renderizar() {
       </Routes>
     </MemoryRouter>,
   );
-  await screen.findByText('Conversar por voz');
+  await screen.findByRole('button', { name: /Comenzar entrevista|Reanudar entrevista/ });
 }
 
-async function montar() {
-  await renderizar();
-  await act(async () => { fireEvent.click(screen.getByText('Conversar por voz')); });
-  await waitFor(() => expect(screen.getByText(/Te escucho/)).toBeInTheDocument());
+async function montar(sesion = SESION) {
+  await renderizar(sesion);
+  await act(async () => { fireEvent.click(botonInicio()); });
+  await waitFor(() => expect(screen.getByText(/Te escucho/)).toBeInTheDocument(), ESPERA);
 }
 
 beforeEach(() => {
@@ -142,7 +145,6 @@ beforeEach(() => {
   finAutomatico = true;
   vad.opciones = null;
   for (const fn of Object.values(servicios)) fn.mockReset();
-  servicios.getSession.mockResolvedValue({ success: true, data: SESION });
 
   globalThis.AudioContext = ContextoFalso;
   Element.prototype.scrollIntoView = () => {};
@@ -155,8 +157,120 @@ beforeEach(() => {
   });
 });
 
-describe('InterviewChat con modo voz', () => {
-  it('mientras un turno de voz esta en vuelo no se puede escribir ni finalizar', async () => {
+describe('InterviewChat: la entrevista es solo por voz', () => {
+  it('no hay cuadro de texto ni forma de escribir', async () => {
+    await renderizar();
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Escribe/)).not.toBeInTheDocument();
+    expect(botonInicio()).toHaveTextContent('Comenzar entrevista');
+  });
+
+  it('al comenzar, el entrevistador dice el saludo en voz alta y después escucha', async () => {
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const sesion = { ...SESION, mensajes: [{ rol: 'entrevistador', contenido: 'Hola, soy Daniela. Cuéntame de ti.', timestamp: ahora() }] };
+
+    await montar(sesion);
+
+    expect(servicios.sintetizar).toHaveBeenCalledWith(
+      'Hola, soy Daniela. Cuéntame de ti.', 2, 'abc', expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(bitacora).toContain('reproduce');
+    expect(screen.getByRole('button', { name: /Pausar entrevista/ })).toBeInTheDocument();
+  });
+
+  it('al reanudar una entrevista ya empezada, repite la pregunta pendiente', async () => {
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const sesion = {
+      ...SESION,
+      mensajes: [
+        { rol: 'entrevistador', contenido: 'Hola, soy Daniela.', timestamp: ahora() },
+        { rol: 'candidato', contenido: 'Hola, soy Roberto.', timestamp: ahora() },
+        { rol: 'entrevistador', contenido: '¿Qué aprendiste de ese proyecto?', timestamp: ahora() },
+      ],
+    };
+
+    await renderizar(sesion);
+    expect(botonInicio()).toHaveTextContent('Reanudar entrevista');
+
+    await act(async () => { fireEvent.click(botonInicio()); });
+    await waitFor(() => expect(screen.getByText(/Te escucho/)).toBeInTheDocument(), ESPERA);
+
+    expect(servicios.sintetizar).toHaveBeenCalledTimes(1);
+    expect(servicios.sintetizar.mock.calls[0][0]).toBe('¿Qué aprendiste de ese proyecto?');
+  });
+
+  it('pausar y reanudar vuelve a decir la pregunta pendiente', async () => {
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const sesion = { ...SESION, mensajes: [{ rol: 'entrevistador', contenido: 'Hola, soy Daniela.', timestamp: ahora() }] };
+    await montar(sesion);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pausar entrevista/ })); });
+    expect(microfono.pista.stop).toHaveBeenCalled();
+
+    await act(async () => { fireEvent.click(botonInicio()); });
+    await waitFor(() => expect(servicios.sintetizar).toHaveBeenCalledTimes(2), ESPERA);
+  });
+
+  it('si se recargó a mitad de un turno, espera la respuesta del servidor, la dice y no manda lo dicho mientras', async () => {
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const enProceso = {
+      ...SESION,
+      mensajes: [
+        { rol: 'entrevistador', contenido: 'Hola, soy Daniela.', timestamp: ahora() },
+        { rol: 'candidato', contenido: 'Trabajé con React.', timestamp: ahora() },
+      ],
+    };
+    const respondida = {
+      ...enProceso,
+      mensajes: [...enProceso.mensajes, { rol: 'entrevistador', contenido: '¿Qué fue lo más difícil?', timestamp: ahora() }],
+    };
+    await renderizar(enProceso);
+    servicios.getSession
+      .mockResolvedValueOnce({ success: true, data: enProceso })   // lectura al reanudar
+      .mockResolvedValue({ success: true, data: respondida });     // la respuesta ya se guardó
+
+    await act(async () => { fireEvent.click(botonInicio()); });
+    await waitFor(() => expect(screen.getByText(/Esperando la respuesta de Daniela/)).toBeInTheDocument(), ESPERA);
+    await hablar();   // habla mientras espera
+
+    await waitFor(() => expect(servicios.sintetizar).toHaveBeenCalledWith('¿Qué fue lo más difícil?', 2, 'abc', expect.anything()), ESPERA);
+    expect(screen.getByText('¿Qué fue lo más difícil?')).toBeInTheDocument();
+    expect(servicios.transcribir).not.toHaveBeenCalled();
+    expect(servicios.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('una sesión creada sin voz asignada usa una voz por omisión', async () => {
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const sesion = {
+      ...SESION,
+      vozSid: null,
+      entrevistadorNombre: null,
+      entrevistadorGenero: null,
+      mensajes: [{ rol: 'entrevistador', contenido: 'Hola.', timestamp: ahora() }],
+    };
+
+    // Esas sesiones las conducía una entrevistadora: voz y textos en femenino
+    await renderizar(sesion);
+    expect(screen.getByText(/la entrevistadora te habla/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(botonInicio()); });
+    await waitFor(() => expect(servicios.sintetizar).toHaveBeenCalled(), ESPERA);
+
+    expect(servicios.sintetizar.mock.calls[0][1]).toBe(0);
+  });
+
+  it('si no se puede sintetizar el saludo, lo avisa y sigue escuchando', async () => {
+    servicios.sintetizar.mockRejectedValue(new Error('voz-api caído'));
+    const sesion = { ...SESION, mensajes: [{ rol: 'entrevistador', contenido: 'Hola.', timestamp: ahora() }] };
+
+    await montar(sesion);
+
+    expect(screen.getByText('voz-api caído')).toBeInTheDocument();
+  });
+});
+
+describe('InterviewChat: turnos hablados', () => {
+  it('mientras un turno de voz esta en vuelo no se puede finalizar', async () => {
     const llm = diferido();
     servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Trabajé con React', cadencia: null } });
     servicios.sendMessage.mockReturnValue(llm.promesa);
@@ -166,17 +280,15 @@ describe('InterviewChat con modo voz', () => {
     await hablar();
     await waitFor(() => expect(servicios.sendMessage).toHaveBeenCalled(), ESPERA);
 
-    expect(cuadroDeTexto()).toBeDisabled();
     expect(botonFinalizar()).toBeDisabled();
 
     await act(async () => {
       llm.resolver({ success: true, data: { rol: 'entrevistador', contenido: 'Muy bien', entrevistaFinalizada: false } });
     });
-    await waitFor(() => expect(cuadroDeTexto()).not.toBeDisabled(), ESPERA);
-    expect(botonFinalizar()).not.toBeDisabled();
+    await waitFor(() => expect(botonFinalizar()).not.toBeDisabled(), ESPERA);
   });
 
-  it('apagar el microfono con el LLM en vuelo mantiene bloqueados el texto y Finalizar', async () => {
+  it('pausar con el LLM en vuelo mantiene bloqueado Finalizar hasta que responde', async () => {
     const llm = diferido();
     servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'mi respuesta', cadencia: null } });
     servicios.sendMessage.mockReturnValue(llm.promesa);
@@ -185,14 +297,30 @@ describe('InterviewChat con modo voz', () => {
     await hablar();
     await waitFor(() => expect(servicios.sendMessage).toHaveBeenCalled(), ESPERA);
 
-    await act(async () => { fireEvent.click(screen.getByText('Apagar micrófono')); });
-    expect(cuadroDeTexto()).toBeDisabled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pausar entrevista/ })); });
     expect(botonFinalizar()).toBeDisabled();
+    // Tampoco se puede reanudar hasta que llegue: si no, esa respuesta nunca se diría
+    expect(botonInicio()).toBeDisabled();
+    expect(screen.getByText(/Daniela está terminando de responder/)).toBeInTheDocument();
 
     await act(async () => {
       llm.resolver({ success: true, data: { rol: 'entrevistador', contenido: 'Bien', entrevistaFinalizada: false } });
     });
-    await waitFor(() => expect(cuadroDeTexto()).not.toBeDisabled(), ESPERA);
+    await waitFor(() => expect(botonFinalizar()).not.toBeDisabled(), ESPERA);
+    expect(botonInicio()).not.toBeDisabled();
+  });
+
+  it('lo que dice el candidato y lo que responde el entrevistador quedan como transcripción', async () => {
+    servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Trabajé con React', cadencia: null } });
+    servicios.sendMessage.mockResolvedValue({ success: true, data: { rol: 'entrevistador', contenido: 'Muy bien, sigamos.', entrevistaFinalizada: false } });
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    await montar();
+
+    await hablar();
+
+    await waitFor(() => expect(screen.getByText('Muy bien, sigamos.')).toBeInTheDocument(), ESPERA);
+    expect(screen.getByText('Trabajé con React')).toBeInTheDocument();
+    expect(servicios.sintetizar).toHaveBeenCalledWith('Muy bien, sigamos.', 2, 'abc', expect.anything());
   });
 
   it('si el servidor responde con error, la burbuja del candidato se retira y se muestra el motivo', async () => {
@@ -206,7 +334,7 @@ describe('InterviewChat con modo voz', () => {
 
     await waitFor(() => expect(screen.getByText(/tardó demasiado en responder/)).toBeInTheDocument(), ESPERA);
     expect(screen.queryByText('Mi respuesta perdida')).not.toBeInTheDocument();
-    expect(servicios.getSession).toHaveBeenCalledTimes(1);
+    expect(servicios.getSession).toHaveBeenCalledTimes(2);   // carga + lectura al comenzar
   });
 
   it('si se cae la red al pedir la respuesta, se relee el historial en vez de adivinar', async () => {
@@ -216,7 +344,7 @@ describe('InterviewChat con modo voz', () => {
 
     await hablar();
 
-    await waitFor(() => expect(servicios.getSession).toHaveBeenCalledTimes(2), ESPERA);
+    await waitFor(() => expect(servicios.getSession).toHaveBeenCalledTimes(3), ESPERA);
   });
 
   it('si el proxy corta con 504, no retira la burbuja a ciegas: relee el historial', async () => {
@@ -228,26 +356,7 @@ describe('InterviewChat con modo voz', () => {
 
     await hablar();
 
-    await waitFor(() => expect(servicios.getSession).toHaveBeenCalledTimes(2), ESPERA);
-  });
-
-  it('en el chat escrito, un mensaje que el servidor rechaza se retira de la pantalla', async () => {
-    let rechazar;
-    servicios.sendMessage.mockReturnValue(new Promise((_, r) => { rechazar = r; }));
-    await renderizar();
-
-    fireEvent.change(cuadroDeTexto(), { target: { value: 'mi mensaje escrito' } });
-    await act(async () => { fireEvent.keyDown(cuadroDeTexto(), { key: 'Enter' }); });
-    expect(screen.getByText('mi mensaje escrito')).toBeInTheDocument();
-
-    await act(async () => {
-      rechazar(Object.assign(new Error('Request failed with status code 400'), {
-        response: { status: 400, data: { success: false, message: 'Se alcanzó el límite de mensajes' } },
-      }));
-    });
-
-    await waitFor(() => expect(screen.queryByText('mi mensaje escrito')).not.toBeInTheDocument());
-    expect(servicios.getSession).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(servicios.getSession).toHaveBeenCalledTimes(3), ESPERA);
   });
 
   it('los textos del panel usan el nombre de quien entrevista', async () => {
@@ -260,35 +369,9 @@ describe('InterviewChat con modo voz', () => {
 
     await waitFor(() => expect(screen.getByText('Daniela está pensando...')).toBeInTheDocument(), ESPERA);
   });
+});
 
-  it('un mensaje escrito de más de 15000 caracteres no se corta ni se envía: avisa y el texto se queda', async () => {
-    await renderizar();
-    const largo = 'a'.repeat(15001);
-
-    fireEvent.change(cuadroDeTexto(), { target: { value: largo } });
-    expect(cuadroDeTexto()).not.toHaveAttribute('maxLength');
-    expect(screen.getByText(/15,001 \/ 15,000 caracteres/)).toBeInTheDocument();
-
-    await act(async () => { fireEvent.keyDown(cuadroDeTexto(), { key: 'Enter' }); });
-    expect(servicios.sendMessage).not.toHaveBeenCalled();
-    expect(cuadroDeTexto()).toHaveValue(largo);
-
-    // Al resumirlo por debajo del tope el aviso desaparece
-    fireEvent.change(cuadroDeTexto(), { target: { value: 'a'.repeat(15000) } });
-    expect(screen.queryByText(/caracteres: resume tu respuesta/)).not.toBeInTheDocument();
-  });
-
-  it('el indicador de escritura tambien usa el nombre de quien entrevista', async () => {
-    const llm = diferido();
-    servicios.sendMessage.mockReturnValue(llm.promesa);
-    await renderizar();
-
-    fireEvent.change(cuadroDeTexto(), { target: { value: 'hola' } });
-    await act(async () => { fireEvent.keyDown(cuadroDeTexto(), { key: 'Enter' }); });
-
-    await waitFor(() => expect(screen.getByText('Daniela está escribiendo')).toBeInTheDocument());
-  });
-
+describe('InterviewChat: fin de la entrevista', () => {
   it('al despedirse por voz: suena la despedida, se apaga el microfono y luego se evalua', async () => {
     servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Gracias por la entrevista', cadencia: null } });
     servicios.sendMessage.mockResolvedValue({
@@ -315,7 +398,7 @@ describe('InterviewChat con modo voz', () => {
     expect(servicios.sendMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('mientras suena la despedida no se puede escribir ni finalizar encima', async () => {
+  it('mientras suena la despedida no se puede finalizar encima', async () => {
     finAutomatico = false;
     servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Eso sería todo', cadencia: null } });
     servicios.sendMessage.mockResolvedValue({
@@ -329,7 +412,6 @@ describe('InterviewChat con modo voz', () => {
     await hablar();
     await waitFor(() => expect(fuentes).toHaveLength(1), ESPERA);
 
-    expect(cuadroDeTexto()).toBeDisabled();
     expect(botonFinalizar()).toBeDisabled();
     expect(servicios.endInterview).not.toHaveBeenCalled();
 
@@ -353,7 +435,7 @@ describe('InterviewChat con modo voz', () => {
     expect(microfono.pista.stop).toHaveBeenCalled();
   });
 
-  it('pulsar Finalizar con el modo voz encendido apaga el microfono', async () => {
+  it('pulsar Finalizar con la entrevista en curso apaga el microfono', async () => {
     servicios.endInterview.mockImplementation(() => new Promise(() => {}));
     await montar();
 

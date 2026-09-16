@@ -260,17 +260,20 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
   }
 
   // ── Reproduccion ──────────────────────────────────────────────────────────
-  async function reproducir(datos, miEpoca) {
+  async function reproducir(datos, miEpoca, { esperarSilencio = false } = {}) {
     const contexto = ctx;
     if (!contexto || miEpoca !== epoca) return false;
 
     // Si el detector tiene un segmento abierto, se espera a saber que era. Voz:
     // el candidato retomo la palabra y no se le encima la respuesta. Ruido (una
-    // tos, el teclado): la respuesta suena normal.
+    // tos, el teclado): la respuesta suena normal. Con esperarSilencio (lo que el
+    // entrevistador dice sin turno previo, como el saludo) solo se espera a que
+    // calle: descartarlo dejaria al candidato sin oirlo nunca.
     const puedeSonar = async () => {
       while (enSegmento) {
         const desenlace = await esperarCierreDeSegmento();
-        if (desenlace !== 'ruido' || miEpoca !== epoca) return false;
+        if (miEpoca !== epoca) return false;
+        if (desenlace !== 'ruido' && !esperarSilencio) return false;
       }
       return miEpoca === epoca && ctx === contexto;
     };
@@ -453,6 +456,11 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
       return;
     }
 
+    volverAEscuchar(sono);
+  }
+
+  // Después de que el entrevistador habló (o lo intentó), el turno es del candidato.
+  function volverAEscuchar(sono) {
     setEstado('escuchando');
 
     if (sono && pendientes.length > 0) {
@@ -466,6 +474,40 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
       recuperarPendientes();
     }
     programarEnvio();
+  }
+
+  /**
+   * El entrevistador habla sin que el candidato haya dicho nada antes: el saludo al
+   * comenzar o la pregunta pendiente al reanudar. Se comporta igual que la respuesta
+   * de un turno: el candidato puede interrumpirla hablando, y lo que diga mientras
+   * el audio se prepara sigue las mismas reglas. Devuelve true si llegó a sonar.
+   */
+  async function decir(obtenerAudio) {
+    if (!vad || ocupado) return false;
+
+    const miEpoca = epoca;
+    const miControl = new AbortController();
+    control = miControl;
+    ocupado = true;
+    setError(null);
+    setAviso(null);
+    setEstado('sintetizando');
+
+    let wav = null;
+    try {
+      wav = await obtenerAudio(miControl.signal);
+    } catch (e) {
+      if (miEpoca === epoca && !miControl.signal.aborted) setError(textoDeError(e));
+    }
+    if (control === miControl) control = null;
+    if (miEpoca !== epoca) return false;   // se pausó mientras se preparaba
+
+    const sono = wav ? await reproducir(wav, miEpoca, { esperarSilencio: true }) : false;
+    if (miEpoca !== epoca) return sono;
+
+    ocupado = false;
+    volverAEscuchar(sono);
+    return sono;
   }
 
   // ── Ciclo de vida ─────────────────────────────────────────────────────────
@@ -506,7 +548,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
       temporizadorAviso = setTimeout(() => {
         if (miEpoca === epoca && contexto.state === 'suspended') {
           pausadoPorNavegador = true;
-          setError('El navegador pausó el audio del micrófono. Toca la página para reanudarlo, o apaga y enciende el modo voz.');
+          setError('El navegador pausó el audio del micrófono. Toca la página para reanudarlo; si sigue sin escucharte, pulsa Pausar entrevista y luego Reanudar entrevista.');
         }
       }, opcion('esperaReanudarMs', ESPERA_REANUDAR_MS));
     };
@@ -563,7 +605,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     await soltarInstancia(vadViejo);
     // destroy() NO detiene las pistas: como el hook le pasa su propio
     // AudioContext, la biblioteca solo suelta lo que ella misma creo. Sin esto el
-    // navegador seguia grabando despues de "Apagar micrófono".
+    // navegador seguia grabando despues de "Pausar entrevista".
     streamViejo?.getTracks().forEach((pista) => pista.stop());
     if (ctxViejo && ctxViejo.state !== 'closed') {
       try {
@@ -587,7 +629,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     // Fuera de https o localhost el navegador no expone el microfono: por IP de la
     // LAN navigator.mediaDevices ni siquiera existe.
     if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setError('El modo voz necesita abrir la aplicación desde https o desde localhost. En una dirección http por IP el navegador no permite usar el micrófono.');
+      setError('La entrevista por voz necesita abrir la aplicación desde https o desde localhost. En una dirección http por IP el navegador no permite usar el micrófono.');
       setEstado('error');
       return false;
     }
@@ -726,7 +768,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     await liberar();
   }
 
-  return { iniciar, liberar, alCambiarBloqueo, montar, desmontar };
+  return { iniciar, liberar, decir, alCambiarBloqueo, montar, desmontar };
 }
 
 /**
@@ -785,7 +827,10 @@ export function useConversacionVoz(opciones) {
     setEstado('inactivo');
   }, [obtenerMotor]);
 
-  return { estado, error, aviso, iniciar, detener };
+  // obtenerAudio(signal) devuelve el WAV a decir; ver decir() en el motor.
+  const decir = useCallback((obtenerAudio) => obtenerMotor().decir(obtenerAudio), [obtenerMotor]);
+
+  return { estado, error, aviso, iniciar, detener, decir };
 }
 
 export default useConversacionVoz;

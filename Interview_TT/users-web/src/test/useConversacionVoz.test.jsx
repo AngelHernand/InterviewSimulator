@@ -562,6 +562,121 @@ describe('useConversacionVoz — ciclo de vida del microfono', () => {
   });
 });
 
+describe('useConversacionVoz — el entrevistador habla primero', () => {
+  it('dice el audio que se le pasa y después escucha', async () => {
+    const obtener = vi.fn(async () => new ArrayBuffer(8));
+    const { result } = await montar({ responder: vi.fn() });
+
+    let sono;
+    await act(async () => { sono = await result.current.decir(obtener); });
+
+    expect(sono).toBe(true);
+    expect(obtener).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(ContextoFalso.fuentes).toHaveLength(1);
+    expect(result.current.estado).toBe('escuchando');
+  });
+
+  it('sin el micrófono encendido no hace nada', async () => {
+    const obtener = vi.fn(async () => new ArrayBuffer(8));
+    const { result } = renderHook((p) => useConversacionVoz(p), { initialProps: { ...BASE, responder: vi.fn() } });
+
+    let sono;
+    await act(async () => { sono = await result.current.decir(obtener); });
+
+    expect(sono).toBe(false);
+    expect(obtener).not.toHaveBeenCalled();
+  });
+
+  it('si el candidato interrumpe el saludo, se calla y lo escucha', async () => {
+    finAutomatico = false;
+    const { result } = await montar({ responder: vi.fn(), margenSeguridadMs: 5000 });
+
+    let promesa;
+    act(() => { promesa = result.current.decir(async () => new ArrayBuffer(8)); });
+    await waitFor(() => expect(result.current.estado).toBe('hablando'));
+
+    await act(async () => { vad.opciones.onSpeechRealStart(); });
+    expect(ContextoFalso.fuentes[0].stop).toHaveBeenCalled();
+
+    await act(async () => { await promesa; });
+    expect(result.current.estado).toBe('escuchando');
+  });
+
+  it('pausar mientras se prepara el saludo lo cancela y no suena tarde', async () => {
+    const audio = diferido();
+    let senal;
+    const obtener = vi.fn((signal) => {
+      senal = signal;
+      return audio.promesa;
+    });
+    const { result } = await montar({ responder: vi.fn() });
+
+    let promesa;
+    act(() => { promesa = result.current.decir(obtener); });
+    await waitFor(() => expect(obtener).toHaveBeenCalled());
+
+    await act(async () => { await result.current.detener(); });
+    expect(senal.aborted).toBe(true);
+
+    await act(async () => {
+      audio.resolver(new ArrayBuffer(8));
+      await promesa;
+    });
+    expect(ContextoFalso.fuentes).toHaveLength(0);
+    expect(result.current.estado).toBe('inactivo');
+  });
+
+  it('lo que el candidato termina de decir mientras se prepara el saludo no se manda como respuesta', async () => {
+    const audio = diferido();
+    const responder = vi.fn(async () => null);
+    const { result } = await montar({ responder });
+
+    let promesa;
+    act(() => { promesa = result.current.decir(() => audio.promesa); });
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await act(async () => {
+      audio.resolver(new ArrayBuffer(8));
+      await promesa;
+    });
+
+    expect(result.current.aviso).toBe('voz-descartada');
+    await esperar(300);
+    expect(responder).not.toHaveBeenCalled();
+  });
+
+  it('si el candidato está hablando cuando llega el saludo, espera a que calle y lo dice', async () => {
+    const audio = diferido();
+    const responder = vi.fn(async () => null);
+    const { result } = await montar({ responder });
+
+    let promesa;
+    act(() => { promesa = result.current.decir(() => audio.promesa); });
+    await act(async () => { vad.opciones.onSpeechStart(); });
+    await act(async () => { audio.resolver(new ArrayBuffer(8)); });
+    await esperar(50);
+    expect(ContextoFalso.fuentes).toHaveLength(0);   // no se le encima
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await act(async () => { await promesa; });
+
+    expect(ContextoFalso.fuentes).toHaveLength(1);   // y no se pierde
+    expect(result.current.aviso).toBe('voz-descartada');
+    await esperar(300);
+    expect(responder).not.toHaveBeenCalled();
+  });
+
+  it('si falla la síntesis muestra el error y sigue escuchando', async () => {
+    const { result } = await montar({ responder: vi.fn() });
+
+    await act(async () => {
+      await result.current.decir(async () => { throw new Error('voz-api caído'); });
+    });
+
+    expect(result.current.error).toBe('voz-api caído');
+    expect(result.current.estado).toBe('escuchando');
+  });
+});
+
 describe('useConversacionVoz — fin de la entrevista', () => {
   it('al despedirse: suena la despedida, se apaga el microfono y recien entonces avisa', async () => {
     const onFinalizada = vi.fn(() => bitacora.push('finalizada'));

@@ -1,3 +1,4 @@
+using InterviewSimulator.Voz.Core;
 using InterviewSimulator.Voz.Core.Interfaces;
 using InterviewSimulator.Voz.Core.Modelos;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,10 @@ public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IDisposable
 
     public async Task<ResultadoSintesis> SintetizarAsync(string texto, int vozSid, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(texto))
+        // Lo que no se pronuncia (emojis, comillas, markdown) no llega al modelo: lo
+        // leería como ruido o lo deletrearía.
+        var hablado = TextoParaVoz.Limpiar(texto);
+        if (string.IsNullOrWhiteSpace(hablado))
             throw new ArgumentException("No hay texto que sintetizar.", nameof(texto));
 
         await _cerrojo.WaitAsync(ct);
@@ -52,7 +56,7 @@ public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IDisposable
             generacion.Extra["lang"] = _opciones.Idioma;
 
             var reloj = System.Diagnostics.Stopwatch.StartNew();
-            var audio = motor.GenerateWithConfig(texto, generacion, null);
+            var audio = motor.GenerateWithConfig(hablado, generacion, null);
             reloj.Stop();
 
             try

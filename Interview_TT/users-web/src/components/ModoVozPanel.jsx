@@ -9,18 +9,25 @@ const nuevoIdLocal = () =>
   globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /**
- * Conversacion hablada continua. No hay boton de grabar: el microfono queda
- * abierto y el sistema detecta solo cuando el candidato empieza y termina de
+ * La entrevista es solo por voz. No hay botón de grabar: el micrófono queda
+ * abierto y el sistema detecta solo cuándo el candidato empieza y termina de
  * hablar.
  *
- * El panel no guarda el historial: lo entrega al padre por onTurno, para que la
- * conversacion hablada y la escrita compartan la misma lista de mensajes y el
- * candidato pueda alternar entre las dos.
+ * El navegador no deja abrir el micrófono ni reproducir audio sin un clic, así que
+ * la entrevista arranca con el botón Comenzar. Con ese mismo gesto el entrevistador
+ * dice en voz alta el saludo; al reanudar, repite la pregunta que quedó pendiente.
+ *
+ * El panel no guarda el historial: lo entrega al padre por onTurno, que lo muestra
+ * como transcripción de la conversación.
  */
 export default function ModoVozPanel({
   sessionId,
   vozSid,
   entrevistadorNombre,
+  yaInicio = false,
+  ocupado = false,
+  esperandoRespuesta = false,
+  obtenerPreguntaPendiente,
   activo,
   onActivoChange,
   bloqueado = false,
@@ -33,10 +40,11 @@ export default function ModoVozPanel({
 }) {
   const [ultimaCadencia, setUltimaCadencia] = useState(null);
 
-  // La persona se sorteo por sesion; los textos usan su nombre en vez de un
-  // "el entrevistador" fijo que contradecia a una entrevistadora.
-  const quien = entrevistadorNombre || 'El entrevistador';
-  const quienEnFrase = entrevistadorNombre || 'el entrevistador';
+  // La persona se sorteo por sesion; los textos usan su nombre. Sin nombre solo
+  // quedan las sesiones anteriores al sorteo, y el prompt de entonces era el de
+  // una entrevistadora.
+  const quien = entrevistadorNombre || 'La entrevistadora';
+  const quienEnFrase = entrevistadorNombre || 'la entrevistadora';
 
   /**
    * Un turno completo: entra el WAV de lo que dijo el candidato y sale el audio
@@ -55,8 +63,8 @@ export default function ModoVozPanel({
     const idLocal = nuevoIdLocal();
     onTurno?.({ rol: 'candidato', contenido: texto, timestamp: new Date().toISOString(), idLocal });
 
-    // Si en ese instante sale un mensaje escrito, se espera a que termine: dos
-    // envios a la vez sobre la misma sesion toman el mismo numero de orden.
+    // Si en ese instante el padre retiene los turnos, se espera a que los suelte:
+    // dos envios a la vez sobre la misma sesion toman el mismo numero de orden.
     await esperarDesbloqueo?.();
     if (signal.aborted) {
       onRetirarMensaje?.(idLocal);
@@ -86,8 +94,8 @@ export default function ModoVozPanel({
       throw new Error(r?.message || `${quien} no pudo responder. Repite tu respuesta, por favor.`);
     }
 
-    // La respuesta ya existe en el servidor: se muestra aunque el modo voz se
-    // haya apagado entre tanto, para que la pantalla coincida con el historial.
+    // La respuesta ya existe en el servidor: se muestra aunque la entrevista se
+    // haya pausado entre tanto, para que la pantalla coincida con el historial.
     onTurno?.(r.data);
 
     const finalizada = Boolean(r.data?.entrevistaFinalizada);
@@ -111,19 +119,28 @@ export default function ModoVozPanel({
     onFinalizada?.();
   }, [onActivoChange, onFinalizada]);
 
-  const { estado, error, aviso, iniciar, detener } = useConversacionVoz({
+  const { estado, error, aviso, iniciar, detener, decir } = useConversacionVoz({
     responder,
     bloqueado,
     onOcupadoChange,
     onFinalizada: alFinalizar,
   });
 
-  const encender = async () => {
+  const comenzar = async () => {
     const ok = await iniciar();
     onActivoChange?.(ok);
+    if (!ok) return;
+    // Nada se lee en pantalla: el saludo, o la pregunta que quedó en el aire al
+    // pausar o recargar, se dice en voz alta. Qué decir lo resuelve el padre con el
+    // historial recién leído del servidor, no con el de cuando se pintó el botón:
+    // si la página se recargó a mitad de un turno, la respuesta pudo llegar después.
+    const pregunta = await obtenerPreguntaPendiente?.();
+    if (pregunta) {
+      await decir((signal) => vozService.sintetizar(pregunta, vozSid, sessionId, { signal }));
+    }
   };
 
-  const apagar = useCallback(async () => {
+  const pausar = useCallback(async () => {
     await detener();
     onActivoChange?.(false);
   }, [detener, onActivoChange]);
@@ -131,59 +148,67 @@ export default function ModoVozPanel({
   // Al pulsar Finalizar se apaga el microfono: durante la evaluacion no debe
   // abrirse ningun turno nuevo.
   useEffect(() => {
-    if (finalizando && activo) void apagar();
-  }, [finalizando, activo, apagar]);
+    if (finalizando && activo) void pausar();
+  }, [finalizando, activo, pausar]);
 
   const LEYENDA = {
-    inactivo: 'Modo voz apagado',
+    inactivo: `La entrevista es por voz: ${quienEnFrase} te habla y tú respondes en voz alta. Si puedes, usa audífonos.`,
     cargando: 'Preparando micrófono...',
     escuchando: 'Te escucho — habla cuando quieras',
     transcribiendo: 'Procesando lo que dijiste...',
     pensando: `${quien} está pensando...`,
-    sintetizando: `${quien} va a responder...`,
+    sintetizando: `${quien} va a hablar...`,
     hablando: `${quien} está hablando — puedes interrumpir`,
     error: 'Hubo un problema',
   };
 
-  const escuchando = estado === 'escuchando';
-  const trabajando = ['cargando', 'transcribiendo', 'pensando', 'sintetizando'].includes(estado);
+  // Pausada con una respuesta todavía en camino: no se deja reanudar hasta que
+  // llegue, para que se diga en voz alta y no se conteste a ciegas.
+  const terminandoDeResponder = !activo && ocupado;
+  let leyenda = LEYENDA[estado] ?? estado;
+  if (esperandoRespuesta) leyenda = `Esperando la respuesta de ${quienEnFrase} a tu último mensaje...`;
+  else if (terminandoDeResponder) leyenda = `${quien} está terminando de responder; en un momento puedes reanudar.`;
+
+  const escuchando = estado === 'escuchando' && !esperandoRespuesta;
+  const trabajando = ['cargando', 'transcribiendo', 'pensando', 'sintetizando'].includes(estado)
+    || esperandoRespuesta || terminandoDeResponder;
   const hablando = estado === 'hablando';
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {!activo ? (
           <button
             type="button"
-            onClick={encender}
-            disabled={estado === 'cargando' || finalizando}
+            onClick={comenzar}
+            disabled={estado === 'cargando' || finalizando || ocupado || esperandoRespuesta}
             className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
           >
             <Mic className="h-4 w-4" />
-            Conversar por voz
+            {yaInicio ? 'Reanudar entrevista' : 'Comenzar entrevista'}
           </button>
         ) : (
           <button
             type="button"
-            onClick={apagar}
+            onClick={pausar}
             className="flex items-center gap-2 rounded-md bg-gray-200 px-4 py-2 text-gray-700 hover:bg-gray-300"
           >
             <MicOff className="h-4 w-4" />
-            Apagar micrófono
+            Pausar entrevista
           </button>
         )}
 
-        <div className="flex items-center gap-2 text-sm">
-          {trabajando && <Loader2 className="h-4 w-4 animate-spin text-blue-600" />}
-          {hablando && <Volume2 className="h-4 w-4 text-blue-600" />}
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+          {trabajando && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-blue-600" />}
+          {hablando && <Volume2 className="h-4 w-4 shrink-0 text-blue-600" />}
           {escuchando && (
-            <span className="relative flex h-3 w-3">
+            <span className="relative flex h-3 w-3 shrink-0">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
               <span className="relative inline-flex h-3 w-3 rounded-full bg-green-500" />
             </span>
           )}
           <span className={escuchando ? 'text-green-700' : 'text-gray-600'}>
-            {LEYENDA[estado] ?? estado}
+            {leyenda}
           </span>
         </div>
       </div>
@@ -197,7 +222,7 @@ export default function ModoVozPanel({
 
       {aviso === 'voz-descartada' && (
         <p className="mt-2 text-xs text-amber-700">
-          No envié lo que dijiste mientras {quienEnFrase} respondía. Si era importante, dilo de nuevo.
+          No envié lo que dijiste mientras {quienEnFrase} hablaba. Si era importante, dilo de nuevo.
         </p>
       )}
 
@@ -215,7 +240,7 @@ export default function ModoVozPanel({
       {activo && (
         <p className="mt-2 text-xs text-gray-400">
           Cuando termines tu respuesta, haz una pausa de un par de segundos. Si empiezas a hablar
-          mientras {quienEnFrase} responde, se calla para escucharte.
+          mientras {quienEnFrase} habla, se calla para escucharte.
         </p>
       )}
     </div>

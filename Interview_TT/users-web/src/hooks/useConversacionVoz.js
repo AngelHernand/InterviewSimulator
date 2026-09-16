@@ -71,6 +71,15 @@ const ANTIECO = {
 
 class Cancelado extends Error {}
 
+// La respuesta hablada llega como una lista de frases, cada una con la función que
+// pide su audio: { audios: [(signal) => Promise<ArrayBuffer>] }. Un { wav } suelto
+// se acepta como una sola frase.
+function audiosDe(resultado) {
+  if (Array.isArray(resultado?.audios)) return resultado.audios;
+  if (resultado?.wav) return [() => resultado.wav];
+  return [];
+}
+
 function concatenar(partes) {
   if (partes.length === 1) return partes[0];
   const total = partes.reduce((n, parte) => n + parte.length, 0);
@@ -129,6 +138,11 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
   let bloqueado = false;   // el padre retiene los turnos, por ejemplo mientras se envia texto
   let enSegmento = false;  // el detector tiene un segmento abierto: de onSpeechStart a su cierre
   let hablaConfirmada = false;  // ese segmento ya alcanzo minSpeechMs (RealStart): es voz, no eco
+  let interrumpido = false;     // el candidato hablo encima de la respuesta en curso
+  let respondiendo = false;     // ya sono una frase y faltan otras: el hueco sigue siendo respuesta
+  // Cuantos pendientes habia cuando empezo a sonar la respuesta: lo dicho ANTES no la
+  // contesta y se descarta; lo dicho despues (interrumpiendo) si es su respuesta.
+  let pendientesAlSonar = null;
 
   // Peticiones de turno sin resolver. NO depende de la epoca: una llamada al LLM
   // que ya salio no se puede cancelar, y mientras siga pendiente la pagina no debe
@@ -260,7 +274,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
   }
 
   // ── Reproduccion ──────────────────────────────────────────────────────────
-  async function reproducir(datos, miEpoca, { esperarSilencio = false } = {}) {
+  async function reproducir(datos, miEpoca, { esperarSilencio = false, hayMas = false } = {}) {
     const contexto = ctx;
     if (!contexto || miEpoca !== epoca) return false;
 
@@ -275,7 +289,8 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
         if (miEpoca !== epoca) return false;
         if (desenlace !== 'ruido' && !esperarSilencio) return false;
       }
-      return miEpoca === epoca && ctx === contexto;
+      // Si el candidato de verdad empezo a hablar entre dos frases, lo que falta ya no se dice
+      return miEpoca === epoca && ctx === contexto && !interrumpido;
     };
 
     if (!(await puedeSonar())) return false;
@@ -296,6 +311,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     fuente = nodo;
     ganancia = gan;
     sonando = true;
+    if (pendientesAlSonar === null) pendientesAlSonar = pendientes.length;
     clearTimeout(colaAntieco);
     colaAntieco = null;
     normalPendiente = false;
@@ -350,14 +366,85 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
 
     if (fuente === nodo) fuente = null;
     sonando = false;
-    if (miEpoca === epoca) {
-      clearTimeout(colaAntieco);
-      colaAntieco = setTimeout(() => {
-        colaAntieco = null;
-        aplicarUmbralesNormales();
-      }, opcion('colaAntiecoMs', COLA_ANTIECO_MS));
-    }
+    // Con mas frases por decir, el hueco hasta la siguiente sigue siendo respuesta: se
+    // quedan los umbrales anti-eco. Si bajaran a los normales, un "aja" corto en el
+    // hueco cortaba la pregunta o se mandaba como respuesta a algo que no habia oido.
+    if (miEpoca === epoca && !hayMas) programarColaAntieco();
     return true;
+  }
+
+  // El eco del altavoz sigue llegando unos cientos de ms despues de terminar: los
+  // umbrales anti-eco se mantienen esa cola antes de volver a los normales.
+  function programarColaAntieco() {
+    clearTimeout(colaAntieco);
+    colaAntieco = setTimeout(() => {
+      colaAntieco = null;
+      aplicarUmbralesNormales();
+    }, opcion('colaAntiecoMs', COLA_ANTIECO_MS));
+  }
+
+  // ── Respuesta hablada por frases ──────────────────────────────────────────
+  /**
+   * Dice una respuesta partida en frases. Cada frase se pide al servidor en cuanto
+   * termina de sintetizarse la anterior (el servidor las atiende de una en una), asi
+   * que la siguiente suele estar lista antes de que acabe de sonar la actual. La
+   * primera suena sin esperar a las demas: antes la respuesta se generaba completa
+   * antes de decir nada (12 a 16 s medidos con respuestas de ~26 s de audio).
+   *
+   * Si el candidato interrumpe, o de verdad empieza a hablar entre dos frases, el
+   * resto ya no se dice y se cancelan las sintesis pendientes. Un sonido corto en el
+   * hueco ("aja") no alcanza: con los umbrales anti-eco es un falso disparo, se
+   * espera a que termine y la frase siguiente se dice. Devuelve true si sono al
+   * menos una frase.
+   */
+  async function decirFrases(obtenedores, miEpoca, miControl, { esperarSilencio = false } = {}) {
+    pendientesAlSonar = null;
+    interrumpido = false;
+    respondiendo = false;
+    if (obtenedores.length === 0) return false;
+
+    const pedidos = [];
+    let anterior = Promise.resolve();
+    for (const obtener of obtenedores) {
+      const pedido = anterior.then(() => (miControl.signal.aborted ? null : obtener(miControl.signal)));
+      pedido.catch(() => {});   // el error se atiende al llegar a esa frase
+      pedidos.push(pedido);
+      anterior = pedido.catch(() => null);
+    }
+
+    setEstado('sintetizando');
+    let sono = false;
+    for (let i = 0; i < pedidos.length; i += 1) {
+      let wav;
+      try {
+        wav = await pedidos[i];
+      } catch (e) {
+        if (miEpoca === epoca && !miControl.signal.aborted) setError(textoDeError(e));
+        break;
+      }
+      if (miEpoca !== epoca || miControl.signal.aborted || !wav || interrumpido) break;
+
+      // La primera frase espera a que el candidato calle solo si se pide (el saludo no
+      // debe perderse; la respuesta a un turno no se le encima si retomo la palabra).
+      // Las siguientes siempre esperan: si era voz de verdad, interrumpido las corta.
+      const sonoFrase = await reproducir(wav, miEpoca, {
+        esperarSilencio: i === 0 ? esperarSilencio : true,
+        hayMas: i < pedidos.length - 1,
+      });
+      if (!sonoFrase) break;
+      sono = true;
+      respondiendo = true;
+      if (interrumpido) break;
+    }
+    respondiendo = false;
+
+    // Si la respuesta quedo a medias, la cola anti-eco no se programo al terminar la
+    // ultima frase que sono: corre desde aqui.
+    if (sono && miEpoca === epoca) programarColaAntieco();
+
+    // Lo que falte por sintetizar ya no se va a decir: se libera al servidor.
+    if (!miControl.signal.aborted) miControl.abort();
+    return sono;
   }
 
   // ── Turnos ────────────────────────────────────────────────────────────────
@@ -413,8 +500,6 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
       enVuelo -= 1;
     }
 
-    if (control === miControl) control = null;
-
     const finalizada = Boolean(resultado?.finalizada);
     if (finalizada) retenerOcupado = true;
     sincronizarOcupado();
@@ -435,13 +520,11 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
 
     if (falla && !miControl.signal.aborted) setError(textoDeError(falla));
 
-    let sono = false;
-    if (resultado?.wav) {
-      sono = await reproducir(resultado.wav, miEpoca);
-      if (miEpoca !== epoca) {
-        if (finalizada) await finalizarFueraDeTurno();
-        return;
-      }
+    const sono = await decirFrases(audiosDe(resultado), miEpoca, miControl);
+    if (control === miControl) control = null;
+    if (miEpoca !== epoca) {
+      if (finalizada) await finalizarFueraDeTurno();
+      return;
     }
 
     ocupado = false;
@@ -463,27 +546,30 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
   function volverAEscuchar(sono) {
     setEstado('escuchando');
 
-    if (sono && pendientes.length > 0) {
-      // Eso se dijo ANTES de oir la pregunta nueva: no la responde, y pegarlo a la
-      // respuesta siguiente mezclaria dos turnos distintos en un solo audio.
-      pendientes = [];
+    // Lo que el candidato termino de decir ANTES de que empezara a sonar la
+    // respuesta no la contesta: pegarlo a la respuesta siguiente mezclaria dos
+    // turnos distintos en un solo audio. Lo que dijo despues (interrumpiendo, o
+    // entre dos frases) si es su respuesta y continua. Sin respuesta hablada de por
+    // medio, todo continua la misma respuesta.
+    const antes = sono ? Math.min(pendientesAlSonar ?? pendientes.length, pendientes.length) : 0;
+    if (antes > 0) {
+      pendientes = pendientes.slice(antes);
       setAviso('voz-descartada');
-    } else {
-      // Sin respuesta hablada de por medio, el candidato sigue en la misma
-      // pregunta: lo que agrego continua su respuesta.
-      recuperarPendientes();
     }
+    recuperarPendientes();
     programarEnvio();
   }
 
   /**
    * El entrevistador habla sin que el candidato haya dicho nada antes: el saludo al
-   * comenzar o la pregunta pendiente al reanudar. Se comporta igual que la respuesta
-   * de un turno: el candidato puede interrumpirla hablando, y lo que diga mientras
-   * el audio se prepara sigue las mismas reglas. Devuelve true si llegó a sonar.
+   * comenzar o la pregunta pendiente al reanudar. Recibe las frases como funciones
+   * que piden su audio (o una sola funcion). Se comporta igual que la respuesta de
+   * un turno: el candidato puede interrumpirla hablando, y lo que diga mientras el
+   * audio se prepara sigue las mismas reglas. Devuelve true si llego a sonar.
    */
-  async function decir(obtenerAudio) {
+  async function decir(obtenerAudios) {
     if (!vad || ocupado) return false;
+    const obtenedores = (Array.isArray(obtenerAudios) ? obtenerAudios : [obtenerAudios]).filter(Boolean);
 
     const miEpoca = epoca;
     const miControl = new AbortController();
@@ -491,19 +577,10 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     ocupado = true;
     setError(null);
     setAviso(null);
-    setEstado('sintetizando');
 
-    let wav = null;
-    try {
-      wav = await obtenerAudio(miControl.signal);
-    } catch (e) {
-      if (miEpoca === epoca && !miControl.signal.aborted) setError(textoDeError(e));
-    }
+    const sono = await decirFrases(obtenedores, miEpoca, miControl, { esperarSilencio: true });
     if (control === miControl) control = null;
-    if (miEpoca !== epoca) return false;   // se pausó mientras se preparaba
-
-    const sono = wav ? await reproducir(wav, miEpoca, { esperarSilencio: true }) : false;
-    if (miEpoca !== epoca) return sono;
+    if (miEpoca !== epoca) return sono;   // se pausó mientras hablaba o se preparaba
 
     ocupado = false;
     volverAEscuchar(sono);
@@ -583,6 +660,9 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     pausadoPorNavegador = false;
     segmentos = [];
     pendientes = [];
+    pendientesAlSonar = null;
+    interrumpido = false;
+    respondiendo = false;
     control?.abort();
     control = null;
     callarEntrevistador();
@@ -689,6 +769,9 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
         onSpeechRealStart: () => {
           if (miEpoca !== epoca) return;
           hablaConfirmada = true;
+          // Voz confirmada mientras suena la respuesta, o en el hueco entre dos de sus
+          // frases: el candidato quiere hablar.
+          if (sonando || respondiendo) interrumpido = true;
           if (sonando) callarEntrevistador();
           aplicarNormalSiPendiente();
         },
@@ -774,8 +857,8 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
 /**
  * @param {object} opciones
  * @param {(datos: {blob: Blob, signal: AbortSignal, onFase: (fase: string) => void,
- *   esperarDesbloqueo: () => Promise<void>}) => Promise<{wav: ArrayBuffer|null, finalizada?: boolean}|null>} opciones.responder
- *   recibe el WAV de lo que dijo el candidato y devuelve el audio de la respuesta
+ *   esperarDesbloqueo: () => Promise<void>}) => Promise<{audios: Array<(signal: AbortSignal) => Promise<ArrayBuffer>>, finalizada?: boolean}|null>} opciones.responder
+ *   recibe el WAV de lo que dijo el candidato y devuelve la respuesta en frases, cada una con la funcion que pide su audio
  * @param {() => void} [opciones.onFinalizada] tras la despedida, con el microfono ya apagado
  * @param {(ocupado: boolean) => void} [opciones.onOcupadoChange] true mientras hay peticiones en vuelo o suena la despedida
  * @param {boolean} [opciones.bloqueado] retiene los turnos, por ejemplo mientras se envia texto

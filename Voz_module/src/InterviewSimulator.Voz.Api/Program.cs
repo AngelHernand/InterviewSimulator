@@ -16,11 +16,15 @@ builder.Services.Configure<OpcionesSintesis>(
     builder.Configuration.GetSection(OpcionesSintesis.Seccion));
 
 // ── Motores ─────────────────────────────────────────────────────────────
-// Singleton: cargar los modelos cuesta cientos de milisegundos y varios
-// cientos de megabytes. Ambas implementaciones serializan su acceso por dentro.
+// Singleton: cargar los modelos cuesta segundos y varios cientos de megabytes.
+// Cada motor atiende una petición a la vez: dos transcripciones o dos síntesis
+// simultáneas no terminan antes, solo se reparten la misma CPU.
 builder.Services.AddSingleton<IReconocedorVoz, ReconocedorVozWhisper>();
 builder.Services.AddSingleton<ISintetizadorVoz, SintetizadorVozSupertonic>();
 builder.Services.AddSingleton<ICatalogoVoces>(_ => new CatalogoVocesSupertonic());
+
+if (builder.Configuration.GetValue("Voz:PrecargarAlIniciar", true))
+    builder.Services.AddHostedService<PrecargaModelos>();
 
 // ── Mensajería ──────────────────────────────────────────────────────────
 // El contrato VozTranscripcion estaba congelado en SharedContracts desde antes
@@ -50,7 +54,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // El health check NO carga los modelos a propósito: solo comprueba que los
-// archivos estén donde deben. Cargarlos aquí retrasaría el arranque minutos.
+// archivos estén donde deben. La carga la hace PrecargaModelos en segundo plano.
 builder.Services.AddHealthChecks()
     .AddCheck("modelos", () =>
     {

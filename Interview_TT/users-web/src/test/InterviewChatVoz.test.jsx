@@ -323,6 +323,46 @@ describe('InterviewChat: turnos hablados', () => {
     expect(servicios.sintetizar).toHaveBeenCalledWith('Muy bien, sigamos.', 2, 'abc', expect.anything());
   });
 
+  it('el entrevistador dice su respuesta frase por frase', async () => {
+    servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Trabajé con React', cadencia: null } });
+    servicios.sendMessage.mockResolvedValue({
+      success: true,
+      data: {
+        rol: 'entrevistador',
+        contenido: 'Muy bien, gracias por contarme eso con detalle. Ahora cuéntame cómo probaste ese servicio antes de liberarlo.',
+        entrevistaFinalizada: false,
+      },
+    });
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    await montar();
+
+    await hablar();
+
+    await waitFor(() => expect(bitacora.filter((x) => x === 'reproduce')).toHaveLength(2), ESPERA);
+    expect(servicios.sintetizar.mock.calls.map((c) => c[0])).toEqual([
+      'Muy bien, gracias por contarme eso con detalle.',
+      'Ahora cuéntame cómo probaste ese servicio antes de liberarlo.',
+    ]);
+  });
+
+  it('mientras transcribe muestra cuánto audio llegó y no deja a la vista la cadencia anterior', async () => {
+    const transcripcion = diferido();
+    servicios.transcribir
+      .mockResolvedValueOnce({ success: true, data: { texto: 'Primera respuesta', cadencia: { palabras: 12, palabrasPorMinuto: 140, pausasLargas: 1 } } })
+      .mockReturnValueOnce(transcripcion.promesa);
+    servicios.sendMessage.mockResolvedValue({ success: true, data: { rol: 'entrevistador', contenido: 'Sigamos con la siguiente.', entrevistaFinalizada: false } });
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    await montar();
+
+    await hablar();
+    await waitFor(() => expect(screen.getByText(/12 palabras a 140 por minuto, con 1 silencio de más de medio segundo/)).toBeInTheDocument(), ESPERA);
+    await waitFor(() => expect(screen.getByText(/Te escucho/)).toBeInTheDocument(), ESPERA);
+
+    await hablar();   // segundo turno, de 1 s de audio
+    await waitFor(() => expect(screen.getByText(/Procesando lo que dijiste \(1 s de audio\)/)).toBeInTheDocument(), ESPERA);
+    expect(screen.queryByText(/12 palabras a 140 por minuto/)).not.toBeInTheDocument();
+  });
+
   it('si el servidor responde con error, la burbuja del candidato se retira y se muestra el motivo', async () => {
     servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Mi respuesta perdida', cadencia: null } });
     servicios.sendMessage.mockRejectedValue(Object.assign(new Error('Request failed with status code 400'), {

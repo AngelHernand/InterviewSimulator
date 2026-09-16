@@ -12,12 +12,16 @@ namespace InterviewSimulator.Voz.Engines;
 /// <summary>
 /// Reconocedor basado en Whisper.net (envoltorio .NET de whisper.cpp).
 ///
-/// Se registra como SINGLETON: cargar el modelo cuesta cientos de milisegundos
-/// y varios cientos de megabytes, así que la fábrica se crea una vez y se
-/// reutiliza. El procesador, en cambio, se construye por petición, porque no
-/// es seguro compartirlo entre hilos.
+/// Se registra como SINGLETON: cargar el modelo cuesta segundos y varios cientos
+/// de megabytes, así que la fábrica se crea una vez y se reutiliza. El
+/// procesador, en cambio, se construye por petición, porque no es seguro
+/// compartirlo entre hilos.
+///
+/// Las transcripciones van de una en una. Dos a la vez no terminan antes: se
+/// reparten la misma CPU y cada una tarda el doble, con el riesgo de que ambas
+/// pasen el tiempo de espera del navegador y se pierdan las dos.
 /// </summary>
-public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
+public sealed class ReconocedorVozWhisper : IReconocedorVoz, IPrecargable, IAsyncDisposable
 {
     // whisper.cpp solo acepta PCM a 16 kHz; cualquier otra frecuencia lanza.
     private const int FrecuenciaExigida = 16000;
@@ -28,6 +32,7 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
     private readonly OpcionesReconocimiento _opciones;
     private readonly ILogger<ReconocedorVozWhisper> _log;
     private readonly SemaphoreSlim _cerrojoCarga = new(1, 1);
+    private readonly SemaphoreSlim _cerrojoProceso = new(1, 1);
 
     private WhisperFactory? _fabrica;
 
@@ -38,22 +43,42 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
         _log = log;
     }
 
+    public Task PrecargarAsync(CancellationToken ct = default) => ObtenerFabricaAsync(ct);
+
     public async Task<ResultadoTranscripcion> TranscribirAsync(Stream wav, CancellationToken ct = default)
     {
         var fabrica = await ObtenerFabricaAsync(ct);
 
-        var hilos = _opciones.Hilos > 0
-            ? _opciones.Hilos
-            : Math.Max(1, Environment.ProcessorCount - 1);
+        await _cerrojoProceso.WaitAsync(ct);
+        try
+        {
+            return await TranscribirUnoAsync(fabrica, wav, ct);
+        }
+        finally
+        {
+            _cerrojoProceso.Release();
+        }
+    }
 
+    private int HilosEfectivos => _opciones.Hilos > 0
+        ? _opciones.Hilos
+        : Math.Max(1, Environment.ProcessorCount / 2);
+
+    private async Task<ResultadoTranscripcion> TranscribirUnoAsync(
+        WhisperFactory fabrica, Stream wav, CancellationToken ct)
+    {
         var constructor = fabrica.CreateBuilder()
             .WithLanguage(_opciones.Idioma)
-            .WithThreads(hilos);
+            .WithThreads(HilosEfectivos);
 
         if (_opciones.MarcasPorToken)
             constructor = constructor.WithTokenTimestamps();
 
-        using var procesador = constructor.Build();
+        // await using: si la petición se cancela a mitad, el Dispose síncrono lanzaba
+        // 'Cannot dispose while processing' y el cómputo nativo seguía corriendo sin
+        // dueño, encimado con el turno siguiente. DisposeAsync espera a que termine,
+        // y como esto corre dentro del cerrojo, el siguiente turno no se le encima.
+        await using var procesador = constructor.Build();
         using var normalizado = ConvertirA16kMono(wav);
 
         var segmentos = new List<SegmentoTranscrito>();
@@ -111,8 +136,8 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
         };
 
         _log.LogInformation(
-            "Transcritos {Segundos:F1} s en {Ms} ms (x{Factor:F1} tiempo real), {Tokens} tokens con marca",
-            resultado.DuracionAudio, resultado.MilisegundosProceso, resultado.FactorTiempoReal, tokens.Count);
+            "Transcritos {Segundos:F1} s en {Ms} ms (x{Factor:F1} tiempo real), {Tokens} tokens con marca, {Hilos} hilos",
+            resultado.DuracionAudio, resultado.MilisegundosProceso, resultado.FactorTiempoReal, tokens.Count, HilosEfectivos);
 
         return resultado;
     }
@@ -149,9 +174,13 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
             }
 
             var reloj = System.Diagnostics.Stopwatch.StartNew();
-            _fabrica = WhisperFactory.FromPath(ruta, new WhisperFactoryOptions { UseGpu = _opciones.UsarGpu });
-            _log.LogInformation("Modelo {Ruta} cargado en {Ms} ms (gpu={Gpu})",
-                                ruta, reloj.ElapsedMilliseconds, _opciones.UsarGpu);
+            _fabrica = WhisperFactory.FromPath(ruta, new WhisperFactoryOptions
+            {
+                UseGpu = _opciones.UsarGpu,
+                UseFlashAttention = _opciones.FlashAttention
+            });
+            _log.LogInformation("Modelo {Ruta} cargado en {Ms} ms (gpu={Gpu}, flash attention={Fa}, hilos={Hilos})",
+                                ruta, reloj.ElapsedMilliseconds, _opciones.UsarGpu, _opciones.FlashAttention, HilosEfectivos);
 
             return _fabrica;
         }
@@ -187,6 +216,7 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IAsyncDisposable
     {
         _fabrica?.Dispose();
         _cerrojoCarga.Dispose();
+        _cerrojoProceso.Dispose();
         return ValueTask.CompletedTask;
     }
 }

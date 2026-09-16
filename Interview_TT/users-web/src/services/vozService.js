@@ -1,10 +1,7 @@
 import api from './api';
 
-// WAV PCM de 16 kHz, mono, 16 bits: 32 000 bytes por segundo de audio.
-const BYTES_POR_SEGUNDO = 32000;
-const TIMEOUT_MINIMO_MS = 120000;
 // nginx corta a los 300 s (proxy_read_timeout): esperar mas no serviria de nada.
-const TIMEOUT_MAXIMO_MS = 290000;
+const TIMEOUT_TRANSCRIPCION_MS = 290000;
 
 /**
  * Cliente del modulo de voz (MS4). Reusa la instancia de axios, asi que hereda
@@ -30,14 +27,10 @@ const vozService = {
       ? `/voz/transcribir?sessionId=${encodeURIComponent(sessionId)}`
       : '/voz/transcribir';
 
-    // Un turno largo tarda en transcribirse: dentro del contenedor Whisper va a
-    // ~1.5x tiempo real. Se dan 2 s por segundo de audio mas un margen, sin
-    // pasar del corte de nginx.
-    const segundos = Math.max(0, (blobWav.size - 44) / BYTES_POR_SEGUNDO);
-    const timeout = Math.min(
-      TIMEOUT_MAXIMO_MS,
-      Math.max(TIMEOUT_MINIMO_MS, Math.round(segundos * 2000) + 30000),
-    );
+    // Se espera hasta el corte de nginx. Antes el tiempo se calculaba suponiendo
+    // que Whisper iba mas rapido que el audio, y con la laptop en bateria dos turnos
+    // pasaron de 120 s y se perdieron sin que el candidato lo supiera.
+    const timeout = TIMEOUT_TRANSCRIPCION_MS;
 
     const response = await api.post(ruta, form, {
       timeout,

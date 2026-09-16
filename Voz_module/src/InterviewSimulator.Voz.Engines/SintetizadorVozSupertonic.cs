@@ -18,7 +18,7 @@ namespace InterviewSimulator.Voz.Engines;
 /// con un semáforo porque la biblioteca nativa no declara ser segura entre
 /// hilos, y una entrevista genera una frase a la vez de todos modos.
 /// </summary>
-public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IDisposable
+public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IPrecargable, IDisposable
 {
     private readonly OpcionesSintesis _opciones;
     private readonly ILogger<SintetizadorVozSupertonic> _log;
@@ -31,6 +31,19 @@ public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IDisposable
     {
         _opciones = opciones.Value;
         _log = log;
+    }
+
+    public async Task PrecargarAsync(CancellationToken ct = default)
+    {
+        await _cerrojo.WaitAsync(ct);
+        try
+        {
+            ObtenerMotor();
+        }
+        finally
+        {
+            _cerrojo.Release();
+        }
     }
 
     public async Task<ResultadoSintesis> SintetizarAsync(string texto, int vozSid, CancellationToken ct = default)
@@ -75,8 +88,8 @@ public sealed class SintetizadorVozSupertonic : ISintetizadorVoz, IDisposable
                 };
 
                 _log.LogInformation(
-                    "Sintetizados {Segundos:F1} s con la voz {Sid} en {Ms} ms (x{Factor:F1} tiempo real)",
-                    duracion, vozSid, resultado.MilisegundosProceso, resultado.FactorTiempoReal);
+                    "Sintetizados {Segundos:F1} s con la voz {Sid} en {Ms} ms (x{Factor:F1} tiempo real), velocidad {Velocidad}, {Hilos} hilos",
+                    duracion, vozSid, resultado.MilisegundosProceso, resultado.FactorTiempoReal, _opciones.Velocidad, _opciones.Hilos);
 
                 return resultado;
             }

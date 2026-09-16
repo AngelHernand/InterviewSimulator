@@ -276,8 +276,13 @@ services:
       Voz__Reconocimiento__RutaModelo: "/app/modelos/ggml-small.bin"
       Voz__Reconocimiento__Tamano: "${VOZ_MODELO_STT:-small}"
       Voz__Reconocimiento__Idioma: "es"
+      # 0 = automático (núcleos físicos). Medido en esta máquina; ver OpcionesVoz.cs.
+      Voz__Reconocimiento__Hilos: "${VOZ_HILOS_STT:-0}"
+      Voz__Reconocimiento__FlashAttention: "${VOZ_FLASH_ATTENTION_STT:-true}"
       Voz__Sintesis__DirectorioModelo: "/app/modelos/supertonic"
       Voz__Sintesis__Pasos: "${VOZ_PASOS_TTS:-8}"
+      Voz__Sintesis__Velocidad: "${VOZ_VELOCIDAD_TTS:-1.2}"
+      Voz__Sintesis__Hilos: "${VOZ_HILOS_TTS:-2}"
       Voz__Sintesis__Idioma: "es"
       RabbitMq__Host: "rabbitmq"
       RabbitMq__Port: "5672"

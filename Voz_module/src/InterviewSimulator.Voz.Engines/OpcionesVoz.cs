@@ -22,10 +22,23 @@ public class OpcionesReconocimiento
     /// </summary>
     public bool MarcasPorToken { get; set; } = true;
 
-    /// <summary>0 = usar todos los núcleos menos uno.</summary>
+    /// <summary>
+    /// 0 = automático: la mitad de los procesadores lógicos, que con SMT son los
+    /// núcleos físicos. Antes el automático usaba todos menos uno (15 en un Ryzen
+    /// de 8 núcleos). Medido en el contenedor con 31 s de audio, Ryzen 7 5800HS
+    /// conectado a corriente y flash attention: 4 hilos 8.7 s, 6 hilos 6.6 s,
+    /// 8 hilos 6.8 s, 15 hilos 7.1 s con más variación entre corridas.
+    /// </summary>
     public int Hilos { get; set; }
 
     public bool UsarGpu { get; set; }
+
+    /// <summary>
+    /// Atención optimizada de whisper.cpp. Es el valor por omisión de whisper.cpp
+    /// desde la v1.8.0, pero Whisper.net 1.9.1 la apaga si no se pide. Es atención
+    /// exacta: no cambia el resultado, solo cómo se calcula.
+    /// </summary>
+    public bool FlashAttention { get; set; } = true;
 }
 
 /// <summary>
@@ -44,7 +57,13 @@ public class OpcionesSintesis
     /// </summary>
     public int Pasos { get; set; } = 8;
 
-    public float Velocidad { get; set; } = 1.0f;
+    /// <summary>
+    /// Mayor que 1 habla más rápido: el motor divide entre este valor la duración
+    /// de cada fragmento. Supertonic recomienda de 0.9 a 1.5. Con 1.2 la misma frase
+    /// pasa de 32.0 s a 26.7 s de audio, y transcribiéndola de vuelta con Whisper el
+    /// error quedó en 0-3 % en 4 muestras, igual que a 1.15 y 1.25.
+    /// </summary>
+    public float Velocidad { get; set; } = 1.2f;
 
     /// <summary>Sin esto el modelo fonemiza el texto como si fuera inglés.</summary>
     public string Idioma { get; set; } = "es";

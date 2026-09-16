@@ -677,6 +677,154 @@ describe('useConversacionVoz — el entrevistador habla primero', () => {
   });
 });
 
+describe('useConversacionVoz — respuesta frase por frase', () => {
+  it('dice las frases en orden y pide la siguiente sin esperar a que termine de sonar la anterior', async () => {
+    finAutomatico = false;
+    const pedidas = [];
+    const frase = (n) => vi.fn(async () => {
+      pedidas.push(n);
+      return new ArrayBuffer(8);
+    });
+    const audios = [frase(1), frase(2), frase(3)];
+    const responder = vi.fn(async () => ({ audios, finalizada: false }));
+    const { result } = await montar({ responder, margenSeguridadMs: 5000 });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+    await waitFor(() => expect(pedidas).toEqual([1, 2, 3]));   // ya pidió las demás
+    expect(ContextoFalso.fuentes).toHaveLength(1);              // pero solo suena la primera
+
+    for (let i = 0; i < 3; i += 1) {
+      await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(i + 1));
+      await act(async () => { ContextoFalso.fuentes[i].onended(); });
+    }
+    await waitFor(() => expect(result.current.estado).toBe('escuchando'));
+  });
+
+  it('si el candidato interrumpe, no dice las frases que faltan y cancela su síntesis', async () => {
+    finAutomatico = false;
+    let senal;
+    const segunda = diferido();
+    const audios = [
+      vi.fn(async (signal) => {
+        senal = signal;
+        return new ArrayBuffer(8);
+      }),
+      vi.fn(() => segunda.promesa),
+      vi.fn(async () => new ArrayBuffer(8)),
+    ];
+    const responder = vi.fn(async () => ({ audios, finalizada: false }));
+    const { result } = await montar({ responder, margenSeguridadMs: 5000 });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(result.current.estado).toBe('hablando'));
+    await act(async () => {
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();
+    });
+    await act(async () => { segunda.resolver(new ArrayBuffer(8)); });
+    await esperar(50);
+
+    expect(ContextoFalso.fuentes).toHaveLength(1);
+    expect(senal.aborted).toBe(true);
+    expect(audios[2]).not.toHaveBeenCalled();
+    expect(result.current.estado).toBe('escuchando');
+  });
+
+  it('un "ajá" corto entre dos frases no corta la respuesta ni se manda como turno', async () => {
+    finAutomatico = false;
+    const segunda = diferido();
+    const audios = [vi.fn(async () => new ArrayBuffer(8)), vi.fn(() => segunda.promesa)];
+    const responder = vi.fn(async () => ({ audios, finalizada: false }));
+    const { result } = await montar({ responder, margenSeguridadMs: 5000 });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+    await act(async () => { ContextoFalso.fuentes[0].onended(); });   // termina la primera
+    await act(async () => { vad.opciones.onSpeechStart(); });           // "ajá" en el hueco
+    await act(async () => { segunda.resolver(new ArrayBuffer(8)); });
+    await esperar(50);
+    expect(ContextoFalso.fuentes).toHaveLength(1);                      // espera a que calle
+
+    await act(async () => { vad.opciones.onVADMisfire(); });             // demasiado corto: no era un turno
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(2)); // y la pregunta sí se dice
+    await act(async () => { ContextoFalso.fuentes[1].onended(); });
+    await waitFor(() => expect(result.current.estado).toBe('escuchando'));
+    await esperar(300);
+    expect(responder).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el candidato de verdad empieza a hablar entre dos frases, ya no dice las demás y lo que dijo sí se manda', async () => {
+    finAutomatico = false;
+    const segunda = diferido();
+    const audios = [vi.fn(async () => new ArrayBuffer(8)), vi.fn(() => segunda.promesa)];
+    const responder = vi.fn()
+      .mockResolvedValueOnce({ audios, finalizada: false })
+      .mockResolvedValue(null);
+    const { result } = await montar({ responder, margenSeguridadMs: 5000 });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+    await act(async () => { ContextoFalso.fuentes[0].onended(); });   // termina la primera
+    await act(async () => {
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();   // voz confirmada aun con umbrales anti-eco
+    });
+    await act(async () => { segunda.resolver(new ArrayBuffer(8)); });
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(2)); });
+
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(2));
+    expect(utils.encodeWAV.mock.calls[1][0].length).toBe(32000);
+    expect(ContextoFalso.fuentes).toHaveLength(1);
+    expect(result.current.aviso).not.toBe('voz-descartada');
+  });
+
+  it('en el hueco entre dos frases se mantienen los umbrales anti-eco', async () => {
+    finAutomatico = false;
+    const segunda = diferido();
+    const audios = [vi.fn(async () => new ArrayBuffer(8)), vi.fn(() => segunda.promesa)];
+    const responder = vi.fn(async () => ({ audios, finalizada: false }));
+    await montar({ responder, margenSeguridadMs: 5000 });
+    const instancia = vad.instancias[0];
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+    await act(async () => { ContextoFalso.fuentes[0].onended(); });
+    await esperar(100);   // más que la cola anti-eco (20 ms en estas pruebas)
+    expect(ultimoMinSpeechMs(instancia)).toBe(700);
+
+    await act(async () => { segunda.resolver(new ArrayBuffer(8)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(2));
+    await act(async () => { ContextoFalso.fuentes[1].onended(); });
+    await waitFor(() => expect(ultimoMinSpeechMs(instancia)).toBe(250));
+  });
+
+  it('la despedida en varias frases: se evalúa después de decir la última', async () => {
+    const onFinalizada = vi.fn(() => bitacora.push('finalizada'));
+    const audios = [async () => new ArrayBuffer(8), async () => new ArrayBuffer(8)];
+    const responder = vi.fn(async () => ({ audios, finalizada: true }));
+    await montar({ responder, onFinalizada });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(onFinalizada).toHaveBeenCalledTimes(1));
+
+    expect(bitacora.filter((x) => x === 'reproduce')).toHaveLength(2);
+    expect(bitacora.lastIndexOf('reproduce')).toBeLessThan(bitacora.indexOf('finalizada'));
+  });
+
+  it('si falla la síntesis de una frase de la despedida, la evaluación arranca igual', async () => {
+    const onFinalizada = vi.fn();
+    const audios = [async () => new ArrayBuffer(8), async () => { throw new Error('voz-api caído'); }];
+    const responder = vi.fn(async () => ({ audios, finalizada: true }));
+    await montar({ responder, onFinalizada });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+
+    await waitFor(() => expect(onFinalizada).toHaveBeenCalledTimes(1));
+    expect(microfono.pista.stop).toHaveBeenCalled();
+  });
+});
+
 describe('useConversacionVoz — fin de la entrevista', () => {
   it('al despedirse: suena la despedida, se apaga el microfono y recien entonces avisa', async () => {
     const onFinalizada = vi.fn(() => bitacora.push('finalizada'));

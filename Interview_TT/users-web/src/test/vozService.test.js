@@ -34,15 +34,12 @@ describe('vozService.transcribir', () => {
     expect(capturada.url).toBe('/voz/transcribir?sessionId=sesion-1');
   });
 
-  it('amplia el tiempo de espera para turnos largos sin pasar del corte de nginx', async () => {
-    await vozService.transcribir(wavDe(5), 'x');
-    expect(capturada.timeout).toBe(120000);
-
-    await vozService.transcribir(wavDe(90), 'x');
-    expect(capturada.timeout).toBe(210000);   // 90 s x 2000 + 30000
-
-    await vozService.transcribir(wavDe(200), 'x');
-    expect(capturada.timeout).toBe(290000);   // tope: nginx corta a los 300 s
+  it('espera hasta justo antes del corte de nginx, sin importar el largo del turno', async () => {
+    // Con la laptop en bateria un turno de 39 s tardo mas de 120 s y se perdia.
+    for (const segundos of [1, 5, 39, 200]) {
+      await vozService.transcribir(wavDe(segundos), 'x');
+      expect(capturada.timeout).toBe(290000);   // nginx corta a los 300 s
+    }
   });
 
   it('propaga la señal de cancelacion a axios', async () => {

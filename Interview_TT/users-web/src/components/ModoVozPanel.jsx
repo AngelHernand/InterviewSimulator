@@ -4,6 +4,10 @@ import vozService from '../services/vozService';
 import interviewService from '../services/interviewService';
 import useConversacionVoz from '../hooks/useConversacionVoz';
 import { servidorRechazoMensaje } from '../services/errores';
+import { partirEnFrases } from '../services/frases';
+
+// WAV PCM de 16 kHz, mono, 16 bits.
+const BYTES_POR_SEGUNDO = 32000;
 
 const nuevoIdLocal = () =>
   globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -39,6 +43,11 @@ export default function ModoVozPanel({
   onFinalizada,
 }) {
   const [ultimaCadencia, setUltimaCadencia] = useState(null);
+  // Mientras transcribe se muestra cuánto audio llegó y cuánto lleva: sin eso, un
+  // minuto en "Procesando lo que dijiste..." parecía una respuesta perdida.
+  const [segundosAudio, setSegundosAudio] = useState(0);
+  const [inicioProceso, setInicioProceso] = useState(0);
+  const [ahora, setAhora] = useState(0);
 
   // La persona se sorteo por sesion; los textos usan su nombre. Sin nombre solo
   // quedan las sesiones anteriores al sorteo, y el prompt de entonces era el de
@@ -46,11 +55,23 @@ export default function ModoVozPanel({
   const quien = entrevistadorNombre || 'La entrevistadora';
   const quienEnFrase = entrevistadorNombre || 'la entrevistadora';
 
+  // Cada frase de lo que dice el entrevistador, con la función que pide su audio.
+  // El motor las pide y las dice una por una.
+  const audiosDe = useCallback((texto) => partirEnFrases(texto)
+    .map((frase) => (signal) => vozService.sintetizar(frase, vozSid, sessionId, { signal })),
+  [vozSid, sessionId]);
+
   /**
-   * Un turno completo: entra el WAV de lo que dijo el candidato y sale el audio
-   * de la respuesta, y si con ella termino la entrevista.
+   * Un turno completo: entra el WAV de lo que dijo el candidato y sale la respuesta
+   * en frases listas para decirse, y si con ella termino la entrevista.
    */
   const responder = useCallback(async ({ blob, signal, onFase, esperarDesbloqueo }) => {
+    // La cadencia en pantalla es la de ESTA respuesta: la anterior no se queda
+    // visible mientras se procesa la nueva.
+    setUltimaCadencia(null);
+    setSegundosAudio(Math.max(0, Math.round((blob.size - 44) / BYTES_POR_SEGUNDO)));
+    setInicioProceso(Date.now());
+
     // 1) audio del candidato -> texto
     onFase('transcribiendo');
     const t = await vozService.transcribir(blob, sessionId, { signal });
@@ -100,19 +121,12 @@ export default function ModoVozPanel({
 
     const finalizada = Boolean(r.data?.entrevistaFinalizada);
     const respuesta = r.data?.contenido || '';
-    if (signal.aborted || !respuesta) return { wav: null, finalizada };
+    if (signal.aborted || !respuesta) return { audios: [], finalizada };
 
-    // 3) respuesta -> audio con la voz de ESTA sesion
-    onFase('sintetizando');
-    try {
-      const wav = await vozService.sintetizar(respuesta, vozSid, sessionId, { signal });
-      return { wav, finalizada };
-    } catch (e) {
-      // Si falla la voz de la despedida, la evaluacion tiene que arrancar igual.
-      if (finalizada) return { wav: null, finalizada };
-      throw e;
-    }
-  }, [sessionId, vozSid, quien, onTurno, onRetirarMensaje, onResincronizar]);
+    // 3) respuesta -> voz de ESTA sesion, frase por frase. El motor pide cada audio
+    // al decirla; si falla la voz de la despedida, la evaluacion arranca igual.
+    return { audios: audiosDe(respuesta), finalizada };
+  }, [sessionId, quien, onTurno, onRetirarMensaje, onResincronizar, audiosDe]);
 
   const alFinalizar = useCallback(() => {
     onActivoChange?.(false);
@@ -135,9 +149,7 @@ export default function ModoVozPanel({
     // historial recién leído del servidor, no con el de cuando se pintó el botón:
     // si la página se recargó a mitad de un turno, la respuesta pudo llegar después.
     const pregunta = await obtenerPreguntaPendiente?.();
-    if (pregunta) {
-      await decir((signal) => vozService.sintetizar(pregunta, vozSid, sessionId, { signal }));
-    }
+    if (pregunta) await decir(audiosDe(pregunta));
   };
 
   const pausar = useCallback(async () => {
@@ -151,11 +163,18 @@ export default function ModoVozPanel({
     if (finalizando && activo) void pausar();
   }, [finalizando, activo, pausar]);
 
+  useEffect(() => {
+    if (estado !== 'transcribiendo') return undefined;
+    const id = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [estado]);
+  const segundosProcesando = Math.max(0, Math.round((ahora - inicioProceso) / 1000));
+
   const LEYENDA = {
     inactivo: `La entrevista es por voz: ${quienEnFrase} te habla y tú respondes en voz alta. Si puedes, usa audífonos.`,
     cargando: 'Preparando micrófono...',
     escuchando: 'Te escucho — habla cuando quieras',
-    transcribiendo: 'Procesando lo que dijiste...',
+    transcribiendo: `Procesando lo que dijiste${segundosAudio > 0 ? ` (${segundosAudio} s de audio)` : ''}...${segundosProcesando > 0 ? ` ${segundosProcesando} s` : ''}`,
     pensando: `${quien} está pensando...`,
     sintetizando: `${quien} va a hablar...`,
     hablando: `${quien} está hablando — puedes interrumpir`,
@@ -230,10 +249,10 @@ export default function ModoVozPanel({
         // Mediciones directas sobre los tiempos del habla, no inferencias
         // sobre el estado del candidato.
         <p className="mt-3 text-xs text-gray-500">
-          Tu última intervención: {ultimaCadencia.palabras} palabras a{' '}
+          Tu última respuesta: {ultimaCadencia.palabras} palabras a{' '}
           {Math.round(ultimaCadencia.palabrasPorMinuto)} por minuto
           {ultimaCadencia.pausasLargas > 0 &&
-            `, con ${ultimaCadencia.pausasLargas} pausa${ultimaCadencia.pausasLargas === 1 ? '' : 's'} larga${ultimaCadencia.pausasLargas === 1 ? '' : 's'}`}
+            `, con ${ultimaCadencia.pausasLargas} silencio${ultimaCadencia.pausasLargas === 1 ? '' : 's'} de más de medio segundo`}
         </p>
       )}
 

@@ -94,19 +94,46 @@ public class MisconductDetectorTests
 
     // ── Repetición exacta del mensaje anterior ──────────────────────────
 
+    private const string RespuestaLarga =
+        "Trabajé tres años como desarrollador backend usando .NET y SQL Server";
+
     [Fact]
-    public void MismoMensajeQueElPrevio_EsInapropiado()
+    public void MismoMensajeLargoQueElPrevio_EsInapropiado()
     {
-        var result = _detector.Analyze("no sé", previousUserMessage: "no sé");
+        var result = _detector.Analyze(RespuestaLarga, previousUserMessage: RespuestaLarga);
         result.IsInappropriate.Should().BeTrue();
         result.Reason.Should().Be("exact_repeat");
     }
 
     [Fact]
-    public void MismoMensajeConEspaciosDistintos_EsInapropiado()
+    public void MismoMensajeLargoConEspaciosDistintos_EsInapropiado()
     {
-        var result = _detector.Analyze("  no sé  ", previousUserMessage: "no sé");
+        var result = _detector.Analyze($"  {RespuestaLarga}  ", previousUserMessage: RespuestaLarga);
         result.IsInappropriate.Should().BeTrue();
+    }
+
+    // Un candidato nervioso que contesta corto dos veces seguidas no es spam; en modo
+    // voz, además, es fácil que la transcripción salga idéntica.
+    [Theory]
+    [InlineData("no sé")]
+    [InlineData("Sí.")]
+    [InlineData("Claro que sí")]
+    [InlineData("No lo sé, la verdad")]
+    [InlineData("Sí, estoy de acuerdo con eso")]
+    [InlineData("No lo sé, no tengo esa experiencia")] // 7 palabras: justo debajo del umbral
+    public void RespuestaCortaRepetida_NoEsInapropiada(string mensaje)
+    {
+        var result = _detector.Analyze(mensaje, previousUserMessage: mensaje);
+        result.IsInappropriate.Should().BeFalse();
+    }
+
+    [Fact]
+    public void RepeticionDeOchoPalabras_YaCuenta()
+    {
+        const string mensaje = "No lo sé, no tengo esa experiencia todavía"; // 8 palabras
+        var result = _detector.Analyze(mensaje, previousUserMessage: mensaje);
+        result.IsInappropriate.Should().BeTrue();
+        result.Reason.Should().Be("exact_repeat");
     }
 
     [Fact]

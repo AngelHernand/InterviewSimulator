@@ -497,30 +497,31 @@ public class InterviewService : IInterviewService
         // desde el historial de mensajes del candidato (incluyendo el actual).
         // Determinístico — el detector es stateless y los strikes son consistentes
         // entre corridas con el mismo historial.
-        var strikes = CountMisconductStrikes(mensajes, request.Mensaje);
-        if (strikes > 0)
+        var (strikes, actualInapropiado) = CountMisconductStrikes(mensajes, request.Mensaje);
+        if (actualInapropiado)
         {
             _logger.LogInformation("Sesión {SessionId}: conducta inapropiada detectada (strike {Strikes}/3)",
                 sessionId, strikes);
         }
 
-        // Forzado server-side: en turnos predeterminados se anexa instrucción al FINAL
-        // del system prompt principal (NO como trailing system separado — eso causa que
-        // Llama 3.1 emita EOS inmediato; verificado en logs evalTokens=1, doneReason=stop).
-        // Si hay strikes activos, la instrucción de conducta tiene PRIORIDAD sobre la
-        // instrucción de turno (un usuario inapropiado en T7 técnica recibe primero
-        // el redirect/cierre, no la pregunta técnica forzada).
+        // Forzado server-side: en turnos predeterminados se agrega una instrucción al
+        // system (ver abajo cómo viaja). Si el mensaje ACTUAL es inapropiado, la
+        // instrucción de conducta tiene PRIORIDAD sobre la del turno (un usuario
+        // inapropiado en T7 técnica recibe primero el redirect/cierre, no la pregunta
+        // técnica forzada), y el total acumulado decide la etapa de la escalada.
+        // Solo el mensaje actual la activa: antes bastaba un strike en cualquier punto
+        // del historial, y desde ese momento todos los turnos recibían la instrucción de
+        // conducta, así que la entrevista nunca llegaba a las técnicas ni al cierre.
+        //
+        // Los turnos de conducta no avanzan el plan: la 1ª etapa pide repetir la última
+        // pregunta, y si esos turnos contaran, cada strike saltaría una conductual o
+        // técnica que ya nunca se pediría. proximoTurno solo se usa con el mensaje
+        // actual limpio, y entonces todos los strikes son de turnos anteriores.
         var entrevistadorTurnsActuales = mensajes.Count(m => m.Rol == "entrevistador");
-        var proximoTurno = entrevistadorTurnsActuales + 1;
-        string? forced;
-        if (strikes >= 1)
-        {
-            forced = BuildMisconductInstruction(strikes);
-        }
-        else
-        {
-            forced = BuildForcedTurnInstruction(session, proximoTurno);
-        }
+        var proximoTurno = entrevistadorTurnsActuales + 1 - strikes;
+        var forced = actualInapropiado
+            ? BuildMisconductInstruction(strikes)
+            : BuildForcedTurnInstruction(session, proximoTurno);
         //
         // La instrucción va en un mensaje de sistema APARTE, justo después del prompt
         // base. Antes se pegaba al final del prompt base; como cambia en cada turno, el
@@ -1102,25 +1103,37 @@ public class InterviewService : IInterviewService
 
     // Cuenta strikes de conducta inapropiada recomputando sobre el historial del
     // candidato + el mensaje entrante. Determinístico: el detector es stateless,
-    // así que el mismo historial siempre produce el mismo conteo.
-    private int CountMisconductStrikes(IReadOnlyList<InterviewMessage> historial, string mensajeActual)
+    // así que el mismo historial siempre produce el mismo conteo. Devuelve también
+    // si el mensaje entrante (el último evaluado) es inapropiado.
+    private (int Strikes, bool ActualInapropiado) CountMisconductStrikes(
+        IReadOnlyList<InterviewMessage> historial, string mensajeActual)
     {
-        var candidatos = historial
-            .Where(m => m.Rol == "candidato")
-            .OrderBy(m => m.Orden)
-            .Select(m => m.Contenido)
-            .Append(mensajeActual)
-            .ToList();
-
         int strikes = 0;
         string? previo = null;
-        foreach (var msg in candidatos)
+        bool previoRespondido = false;
+
+        // La repetición exacta solo se compara contra un mensaje que el entrevistador ya
+        // respondió. Un mensaje sin respuesta que llega otra vez idéntico es un reenvío
+        // tras un error (tiempo agotado, red caída), no spam.
+        bool Evaluar(string mensaje)
         {
-            var verdict = _misconduct.Analyze(msg, previo);
-            if (verdict.IsInappropriate) strikes++;
-            previo = msg;
+            var inapropiado = _misconduct.Analyze(mensaje, previoRespondido ? previo : null).IsInappropriate;
+            if (inapropiado) strikes++;
+            previo = mensaje;
+            previoRespondido = false;
+            return inapropiado;
         }
-        return strikes;
+
+        foreach (var m in historial.Where(m => m.Rol is "candidato" or "entrevistador").OrderBy(m => m.Orden))
+        {
+            if (m.Rol == "entrevistador")
+                previoRespondido = true;
+            else
+                Evaluar(m.Contenido);
+        }
+
+        var actualInapropiado = Evaluar(mensajeActual);
+        return (strikes, actualInapropiado);
     }
 
     // Instrucción forzada que reemplaza la de turno cuando hay strikes.

@@ -55,6 +55,12 @@ public class MisconductDetector : IMisconductDetector
     // Pre-compilado para rendimiento.
     private static readonly Regex ProfanityRegex = BuildProfanityRegex();
 
+    // La repetición exacta solo cuenta desde este largo. Lo que se busca es texto
+    // copiado y pegado una y otra vez; contestar "Sí." o "No sé" dos veces seguidas
+    // es una respuesta corta de un candidato nervioso, que el prompt del entrevistador
+    // declara NO inapropiada, y en modo voz ocurre con facilidad.
+    private const int MinPalabrasParaRepeticion = 8;
+
     private static Regex BuildProfanityRegex()
     {
         // Para términos de UNA sola palabra: word boundary \b
@@ -87,8 +93,9 @@ public class MisconductDetector : IMisconductDetector
         if (IsCharacterFlood(message))
             return new MisconductResult(true, "character_flood");
 
-        // 4. Repetición exacta del mensaje anterior del candidato
+        // 4. Repetición exacta del mensaje anterior del candidato (solo mensajes largos)
         if (!string.IsNullOrWhiteSpace(previousUserMessage) &&
+            normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= MinPalabrasParaRepeticion &&
             string.Equals(message.Trim(), previousUserMessage.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             return new MisconductResult(true, "exact_repeat");

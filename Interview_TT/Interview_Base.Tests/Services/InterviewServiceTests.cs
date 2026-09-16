@@ -716,6 +716,151 @@ public class InterviewServiceTests
         result.Message.Should().NotContain("demasiado largo");
     }
 
+    // ── Conducta inapropiada ────────────────────────────────
+
+    // Historial con `entrevistadorTurns` turnos del entrevistador; los primeros
+    // mensajes del candidato se reemplazan por `candidatos` en orden.
+    private List<InterviewMessage> HistorialConCandidatos(InterviewSession sesion, int entrevistadorTurns, params string[] candidatos)
+    {
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns);
+        var mensajesCandidato = historial.Where(m => m.Rol == "candidato").OrderBy(m => m.Orden).ToList();
+        for (int i = 0; i < candidatos.Length; i++)
+            mensajesCandidato[i].Contenido = candidatos[i];
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+        return historial;
+    }
+
+    private async Task<string> SystemEnviado(InterviewSession sesion, string mensaje)
+    {
+        ChatRequest? capturedReq = null;
+        _chat.Setup(c => c.ChatAsync(It.IsAny<ChatRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ChatRequest, CancellationToken>((r, _) => capturedReq = r)
+            .ReturnsAsync(new ChatResult { Content = "Sigamos con la entrevista." });
+
+        var result = await BuildService().SendMessageAsync(sesion.Id,
+            new SendMessageRequestDto { Mensaje = mensaje }, sesion.UsuarioId);
+
+        result.Success.Should().BeTrue();
+        return string.Concat(capturedReq!.Messages.Where(m => m.Role == "system").Select(m => m.Content));
+    }
+
+    [Fact]
+    public async Task Send_StrikeAnteriorYMensajeLimpio_VuelveAlPlanDeTurnos()
+    {
+        // Antes un solo strike en el historial dejaba TODOS los turnos siguientes con la
+        // instrucción de conducta: nunca llegaban las conductuales, técnicas ni el cierre.
+        // Strike en la respuesta al opener: el T2 fue de conducta y no consume la
+        // primera conductual, que se pide ahora.
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 2, "el pinche servidor se caía cada noche");
+
+        var system = await SystemEnviado(sesion, "Aprendí a pedir ayuda a tiempo y a documentar el problema.");
+
+        system.Should().NotContain("INAPROPIADO");
+        system.Should().Contain("conductual");
+        system.Should().Contain("Conflicto"); // conductual #0
+    }
+
+    [Fact]
+    public async Task Send_StrikeEnRespuestaAConductual_NoSeSaltaLaSiguiente()
+    {
+        // T2 pidió la conductual #0; la respuesta fue inapropiada y el T3 la repitió.
+        // Tras la respuesta limpia toca la #1, no la #2.
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 3,
+            "Hola, soy desarrollador backend.", "el pinche servidor se caía cada noche");
+
+        var system = await SystemEnviado(sesion, "Discutimos, escuché su postura y acordamos una prueba.");
+
+        system.Should().NotContain("INAPROPIADO");
+        system.Should().Contain("Resiliencia"); // conductual #1
+        system.Should().NotContain("Logros");   // la #2 todavía no
+    }
+
+    [Fact]
+    public async Task Send_MensajeActualInapropiado_AplicaLaEtapaDelTotalAcumulado()
+    {
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 2, "el pinche servidor se caía cada noche");
+
+        var system = await SystemEnviado(sesion, "qué pinche pregunta");
+
+        system.Should().Contain("volvió a ser INAPROPIADO (2ª vez");
+        system.Should().NotContain("Resiliencia");
+    }
+
+    [Fact]
+    public async Task Send_TercerMensajeInapropiado_PideCerrarLaEntrevista()
+    {
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 3, "pinche pregunta", "vete a la mierda");
+
+        var system = await SystemEnviado(sesion, "chinga tu madre");
+
+        system.Should().Contain("INAPROPIADO por 3ª vez");
+        system.Should().Contain("FIN_ENTREVISTA");
+    }
+
+    [Fact]
+    public async Task Send_TresStrikesAcumuladosYMensajeLimpio_NoCierraLaEntrevista()
+    {
+        // Antes, con 3 strikes en el historial, un mensaje limpio recibía "CIERRA la
+        // entrevista AHORA".
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 4, "pinche pregunta", "vete a la mierda", "eres un pendejo");
+
+        var system = await SystemEnviado(sesion, "Perdón, me dejé llevar. Sigamos, por favor.");
+
+        system.Should().NotContain("INAPROPIADO");
+        system.Should().NotContain("CIERRA la entrevista AHORA");
+        system.Should().Contain("Conflicto"); // el plan sigue donde se quedó
+    }
+
+    [Fact]
+    public async Task Send_ReenvioDeMensajeSinRespuesta_NoCuentaComoRepeticion()
+    {
+        // Tras un tiempo agotado el mensaje queda guardado sin respuesta; si el candidato
+        // lo vuelve a mandar idéntico no es spam.
+        const string largo = "Trabajé tres años como desarrollador backend usando .NET y SQL Server";
+        var sesion = BuildSession();
+        var historial = BuildHistory(sesion.Id, entrevistadorTurns: 1);
+        historial.Add(new InterviewMessage
+        {
+            SessionId = sesion.Id, Rol = "candidato", Contenido = largo, Orden = 2, FechaCreacion = DateTime.UtcNow
+        });
+        _store.Setup(s => s.GetByIdAsync(sesion.Id)).ReturnsAsync(sesion);
+        _store.Setup(s => s.GetMessagesAsync(sesion.Id)).ReturnsAsync(historial);
+
+        var system = await SystemEnviado(sesion, largo);
+
+        system.Should().NotContain("INAPROPIADO");
+    }
+
+    [Fact]
+    public async Task Send_MensajeLargoRepetidoTrasRespuesta_SiCuentaComoRepeticion()
+    {
+        const string largo = "Trabajé tres años como desarrollador backend usando .NET y SQL Server";
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 2, largo);
+
+        var system = await SystemEnviado(sesion, largo);
+
+        system.Should().Contain("INAPROPIADO (1ª vez");
+    }
+
+    [Fact]
+    public async Task Send_RespuestaCortaRepetida_NoCuentaComoStrike()
+    {
+        var sesion = BuildSession();
+        HistorialConCandidatos(sesion, entrevistadorTurns: 2, "Sí.");
+
+        var system = await SystemEnviado(sesion, "Sí.");
+
+        system.Should().NotContain("INAPROPIADO");
+        system.Should().Contain("Resiliencia");
+    }
+
     [Fact]
     public async Task Send_LimiteDeMensajesAlcanzado_DebeFallar()
     {

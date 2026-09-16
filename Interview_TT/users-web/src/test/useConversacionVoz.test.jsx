@@ -935,3 +935,166 @@ describe('useConversacionVoz — fin de la entrevista', () => {
     expect(onFinalizada).not.toHaveBeenCalled();
   });
 });
+
+describe('useConversacionVoz — texto en vivo', () => {
+  const tramo = (n) => new Float32Array(1536).fill(n);
+  // El detector avisa del tramo ANTES que del inicio o fin que ese tramo provoca
+  const procesar = (n) => vad.opciones.onFrameProcessed({ isSpeech: 0.9, notSpeech: 0.1 }, tramo(n));
+  const enviados = (fn) => fn.mock.calls.map(([t]) => t[0]);
+
+  it('solo manda voz ya confirmada, con los tramos de justo antes para no cortar la primera sílaba', async () => {
+    const onAudioEnVivo = vi.fn();
+    await montar({ responder: vi.fn(async () => null), onAudioEnVivo });
+
+    await act(async () => {
+      for (let n = 1; n <= 7; n += 1) procesar(n);   // silencio previo: solo se guardan los últimos 5
+      vad.opciones.onSpeechStart();
+      procesar(8);
+      procesar(9);
+    });
+    expect(onAudioEnVivo).not.toHaveBeenCalled();     // aún puede ser eco o una tos
+
+    await act(async () => {
+      procesar(10);
+      vad.opciones.onSpeechRealStart();
+    });
+    expect(enviados(onAudioEnVivo)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+
+    await act(async () => { procesar(11); });
+    expect(enviados(onAudioEnVivo)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('un falso disparo (eco del entrevistador, una tos) nunca sale al texto en vivo', async () => {
+    const onAudioEnVivo = vi.fn();
+    await montar({ responder: vi.fn(async () => null), onAudioEnVivo });
+
+    await act(async () => {
+      procesar(1);
+      vad.opciones.onSpeechStart();
+      procesar(2);
+      procesar(3);
+      vad.opciones.onVADMisfire();
+    });
+    await act(async () => {
+      vad.opciones.onSpeechStart();
+      procesar(4);
+      vad.opciones.onSpeechRealStart();
+    });
+
+    // Los tramos del falso disparo no quedan como "previos" de la voz siguiente
+    expect(enviados(onAudioEnVivo)).toEqual([4]);
+  });
+
+  it('al cerrar el turno avisa el corte antes de transcribirlo', async () => {
+    const orden = [];
+    const onFinDeTurno = vi.fn(() => orden.push('corte'));
+    const responder = vi.fn(async () => { orden.push('responder'); return null; });
+    await montar({ responder, onFinDeTurno });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+
+    expect(orden).toEqual(['corte', 'responder']);
+  });
+
+  it('avisa cuando lo dicho mientras se procesaba se descarta, y no cuando continúa la respuesta', async () => {
+    const pendiente = diferido();
+    const onDescarteDeVoz = vi.fn();
+    const responder = vi.fn()
+      .mockImplementationOnce(() => pendiente.promesa)
+      .mockImplementation(async () => null);
+    await montar({ responder, onDescarteDeVoz });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(0.5)); });   // antes de oír la pregunta nueva
+    await act(async () => { pendiente.resolver({ wav: new ArrayBuffer(8), finalizada: false }); });
+
+    await waitFor(() => expect(onDescarteDeVoz).toHaveBeenCalledTimes(1));
+
+    // Sin respuesta hablada de por medio lo dicho sigue siendo la misma respuesta
+    const otra = diferido();
+    responder.mockImplementationOnce(() => otra.promesa);
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(2));
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(0.5)); });
+    await act(async () => { otra.resolver(null); });
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(3));
+    expect(onDescarteDeVoz).toHaveBeenCalledTimes(1);
+  });
+
+  it('lo dicho antes de que suene se borra del texto en vivo en cuanto suena, y la interrupción se conserva', async () => {
+    // Antes el aviso esperaba a que no quedara voz pendiente: si el candidato
+    // interrumpía, lo descartado seguía en la vista previa y se pegaba a la respuesta.
+    const pendiente = diferido();
+    const orden = [];
+    const onDescarteDeVoz = vi.fn(() => orden.push('descarte'));
+    const onAudioEnVivo = vi.fn((t) => orden.push(`audio:${t[0]}`));
+    const responder = vi.fn()
+      .mockImplementationOnce(() => pendiente.promesa)
+      .mockImplementation(async () => null);
+    const { result } = await montar({ responder, onDescarteDeVoz, onAudioEnVivo });
+
+    finAutomatico = false;
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(0.5)); });   // X: antes de oír la pregunta nueva
+    await act(async () => { pendiente.resolver({ wav: new ArrayBuffer(8), finalizada: false }); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+
+    expect(orden).toEqual(['descarte']);                                   // en cuanto empieza a sonar
+
+    await act(async () => {                                                // Y: interrumpe
+      vad.opciones.onSpeechStart();
+      procesar(9);
+      vad.opciones.onSpeechRealStart();
+    });
+    await waitFor(() => expect(result.current.aviso).toBe('voz-descartada'));
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(2)); });
+
+    await waitFor(() => expect(responder).toHaveBeenCalledTimes(2));
+    expect(orden).toEqual(['descarte', 'audio:9']);
+    expect(utils.encodeWAV.mock.calls[1][0].length).toBe(32000);           // solo Y
+    expect(onDescarteDeVoz).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin nada pendiente, que suene el entrevistador no borra el texto en vivo', async () => {
+    const onDescarteDeVoz = vi.fn();
+    const responder = vi.fn(async () => ({ wav: new ArrayBuffer(8), finalizada: false }));
+    await montar({ responder, onDescarteDeVoz });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    await waitFor(() => expect(ContextoFalso.fuentes).toHaveLength(1));
+    await esperar(100);
+
+    expect(onDescarteDeVoz).not.toHaveBeenCalled();
+  });
+
+  it('avisa el descarte de lo dicho mientras los turnos estaban retenidos', async () => {
+    const onDescarteDeVoz = vi.fn();
+    const responder = vi.fn(async () => null);
+    const { rerender } = await montar({ responder, bloqueado: true, onDescarteDeVoz });
+
+    await act(async () => { vad.opciones.onSpeechEnd(segundos(1)); });
+    rerender({ ...BASE, responder, bloqueado: false, onDescarteDeVoz });
+
+    await waitFor(() => expect(onDescarteDeVoz).toHaveBeenCalledTimes(1));
+  });
+
+  it('tras pausar, los tramos guardados de antes no se cuelan en la voz siguiente', async () => {
+    const onAudioEnVivo = vi.fn();
+    const responder = vi.fn(async () => null);
+    const { result } = await montar({ responder, onAudioEnVivo });
+
+    await act(async () => { procesar(1); procesar(2); });
+    await act(async () => { await result.current.detener(); });
+    await act(async () => { await result.current.iniciar(); });
+    await act(async () => {
+      procesar(3);
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();
+    });
+
+    expect(enviados(onAudioEnVivo)).toEqual([3]);
+  });
+});

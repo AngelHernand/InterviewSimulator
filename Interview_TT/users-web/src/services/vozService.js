@@ -64,6 +64,16 @@ const vozService = {
     return response.data;
   },
 
+  /**
+   * Ticket de un solo uso para abrir la transcripcion en vivo. El WebSocket no puede
+   * llevar la cabecera Authorization: el ticket se pide aqui con el JWT y se gasta
+   * al conectar. Un fallo no se anuncia: la entrevista sigue sin el texto en vivo.
+   */
+  async ticketEnVivo() {
+    const response = await api.post('/voz/vivo/ticket', null, { silencioso: true, timeout: 10000 });
+    return response.data?.data?.ticket;
+  },
+
   /** Catalogo de las 10 voces, con su genero y descripcion. */
   async obtenerVoces() {
     const response = await api.get('/voz/voces');

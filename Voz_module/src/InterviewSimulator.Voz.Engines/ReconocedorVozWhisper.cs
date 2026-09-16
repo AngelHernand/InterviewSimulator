@@ -191,6 +191,30 @@ public sealed class ReconocedorVozWhisper : IReconocedorVoz, IPrecargable, IAsyn
     }
 
     /// <summary>
+    /// Lee un WAV y devuelve sus muestras a 16 kHz y mono, venga como venga.
+    /// </summary>
+    public static float[] LeerMuestras16kMono(Stream wav)
+    {
+        if (wav.CanSeek) wav.Seek(0, SeekOrigin.Begin);
+
+        using var lector = new WaveFileReader(wav);
+        ISampleProvider muestras = lector.ToSampleProvider();
+
+        if (muestras.WaveFormat.Channels > 1)
+            muestras = new StereoToMonoSampleProvider(muestras) { LeftVolume = 0.5f, RightVolume = 0.5f };
+
+        if (muestras.WaveFormat.SampleRate != FrecuenciaExigida)
+            muestras = new WdlResamplingSampleProvider(muestras, FrecuenciaExigida);
+
+        var salida = new List<float>();
+        var bloque = new float[FrecuenciaExigida];
+        int leidas;
+        while ((leidas = muestras.Read(bloque, 0, bloque.Length)) > 0)
+            salida.AddRange(bloque.AsSpan(0, leidas).ToArray());
+        return salida.ToArray();
+    }
+
+    /// <summary>
     /// Devuelve el audio como WAV PCM de 16 kHz, mono, 16 bits, venga como venga.
     /// </summary>
     private static MemoryStream ConvertirA16kMono(Stream wav)

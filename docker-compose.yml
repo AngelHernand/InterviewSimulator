@@ -279,6 +279,9 @@ services:
       # 0 = automático (núcleos físicos). Medido en esta máquina; ver OpcionesVoz.cs.
       Voz__Reconocimiento__Hilos: "${VOZ_HILOS_STT:-0}"
       Voz__Reconocimiento__FlashAttention: "${VOZ_FLASH_ATTENTION_STT:-true}"
+      Voz__EnVivo__DirectorioModelo: "/app/modelos/nemotron"
+      Voz__EnVivo__Idioma: "${VOZ_IDIOMA_EN_VIVO:-es-US}"
+      Voz__EnVivo__Hilos: "${VOZ_HILOS_EN_VIVO:-2}"
       Voz__Sintesis__DirectorioModelo: "/app/modelos/supertonic"
       Voz__Sintesis__Pasos: "${VOZ_PASOS_TTS:-8}"
       Voz__Sintesis__Velocidad: "${VOZ_VELOCIDAD_TTS:-1.2}"
@@ -294,7 +297,9 @@ services:
       # Ver Voz_module/modelos/README.md para poblarla.
       - ./Voz_module/modelos:/app/modelos
     ports:
-      - "${VOZ_API_PORT:-5250}:8080"
+      # Solo desde esta máquina: voz-api no valida el JWT (eso lo hace el gateway). Abierto
+      # a la red, cualquiera en la LAN podía pedir tickets o sintetizar sin iniciar sesión.
+      - "127.0.0.1:${VOZ_API_PORT:-5250}:8080"
     healthcheck:
       # /health solo comprueba que los archivos del modelo esten donde deben;
       # no los carga, porque eso tardaria minutos en cada chequeo.
@@ -342,9 +347,8 @@ services:
     networks:
       interview-network:
         aliases:
-          # Alias para que el nginx del frontend (configurado con
-          # `proxy_pass http://backend:8080/`) apunte transparentemente
-          # al gateway sin modificar nginx.conf.
+          # Alias para que el nginx del frontend (proxy_pass a `backend:8080`,
+          # resuelto de nuevo cada 10 s por el DNS de Docker) apunte al gateway.
           - backend
 
   frontend:

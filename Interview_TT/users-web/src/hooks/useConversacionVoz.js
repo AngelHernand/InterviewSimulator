@@ -69,6 +69,10 @@ const ANTIECO = {
   minSpeechMs: 700,
 };
 
+// Tramos que se guardan antes de que arranque la voz, para que el texto en vivo no
+// pierda la primera sílaba: 5 tramos de 96 ms, lo mismo que preSpeechPadMs.
+const TRAMOS_PREVIOS = 5;
+
 class Cancelado extends Error {}
 
 // La respuesta hablada llega como una lista de frases, cada una con la función que
@@ -157,6 +161,8 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
 
   let segmentos = [];   // lo que forma el turno actual
   let pendientes = [];  // voz que termino mientras habia otro turno en curso
+  let previos = [];     // ultimos tramos antes de que empiece la voz (texto en vivo)
+  let enEspera = [];    // tramos del segmento abierto que aun no se confirman como voz
   let temporizador = null;
   let control = null;   // AbortController de las peticiones del turno en vuelo
 
@@ -210,6 +216,36 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     if (normalPendiente && !sonando && vad) {
       normalPendiente = false;
       vad.setOptions(NORMAL);
+    }
+  }
+
+  // ── Texto en vivo ─────────────────────────────────────────────────────────
+  // Solo sale audio que el detector ya confirmo como voz (RealStart). Si saliera
+  // desde el primer tramo, el eco del entrevistador o una tos aparecerian un instante
+  // en pantalla como si el candidato los hubiera dicho. El detector avisa del tramo
+  // ANTES que del inicio o fin del segmento que ese tramo provoca.
+  function alTramoProcesado(tramo) {
+    if (!enSegmento) {
+      previos.push(tramo);
+      if (previos.length > TRAMOS_PREVIOS) previos.shift();
+      return;
+    }
+    if (hablaConfirmada) propsRef.current?.onAudioEnVivo?.(tramo);
+    else enEspera.push(tramo);
+  }
+
+  function soltarTramosEnEspera() {
+    const tramos = enEspera;
+    enEspera = [];
+    for (const tramo of tramos) propsRef.current?.onAudioEnVivo?.(tramo);
+  }
+
+  // Lo que el candidato dijo mientras los turnos estaban retenidos ya no se va a enviar.
+  // Con un segmento abierto no se avisa: borraria el principio de lo que esta diciendo,
+  // que si se conserva.
+  function avisarDescarteSiNoQuedaVoz() {
+    if (segmentos.length === 0 && pendientes.length === 0 && !enSegmento) {
+      propsRef.current?.onDescarteDeVoz?.();
     }
   }
 
@@ -311,7 +347,15 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     fuente = nodo;
     ganancia = gan;
     sonando = true;
-    if (pendientesAlSonar === null) pendientesAlSonar = pendientes.length;
+    if (pendientesAlSonar === null) {
+      pendientesAlSonar = pendientes.length;
+      // Lo dicho antes de que empiece a sonar se descartara al terminar (volverAEscuchar).
+      // Para el texto en vivo se avisa justo aqui, en el borde: no hay segmento abierto
+      // (puedeSonar espero a que cerrara), asi que lo que la vista previa acumulo desde
+      // el ultimo corte es exactamente lo que se descarta, y lo que diga desde ahora
+      // (interrumpiendo) empieza limpio y si se conserva.
+      if (pendientes.length > 0 && segmentos.length === 0) propsRef.current?.onDescarteDeVoz?.();
+    }
     clearTimeout(colaAntieco);
     colaAntieco = null;
     normalPendiente = false;
@@ -471,6 +515,8 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
 
     const muestras = concatenar(segmentos);
     segmentos = [];
+    // Lo que diga desde aqui es otro turno: el texto en vivo de este se congela.
+    propsRef.current?.onFinDeTurno?.();
 
     const miEpoca = epoca;
     const miControl = new AbortController();
@@ -554,7 +600,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     const antes = sono ? Math.min(pendientesAlSonar ?? pendientes.length, pendientes.length) : 0;
     if (antes > 0) {
       pendientes = pendientes.slice(antes);
-      setAviso('voz-descartada');
+      setAviso('voz-descartada');   // el texto en vivo ya se descarto al empezar a sonar
     }
     recuperarPendientes();
     programarEnvio();
@@ -660,6 +706,8 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
     pausadoPorNavegador = false;
     segmentos = [];
     pendientes = [];
+    previos = [];
+    enEspera = [];
     pendientesAlSonar = null;
     interrumpido = false;
     respondiendo = false;
@@ -760,15 +808,22 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
         pauseStream: async () => {},
         resumeStream: async (s) => s,
 
+        onFrameProcessed: (_probabilidades, tramo) => {
+          if (miEpoca !== epoca) return;
+          alTramoProcesado(tramo);
+        },
         onSpeechStart: () => {
           if (miEpoca !== epoca) return;
           enSegmento = true;
           hablaConfirmada = false;
+          enEspera = previos;
+          previos = [];
           cancelarEnvio();   // retomo: sigue siendo el mismo turno
         },
         onSpeechRealStart: () => {
           if (miEpoca !== epoca) return;
           hablaConfirmada = true;
+          soltarTramosEnEspera();
           // Voz confirmada mientras suena la respuesta, o en el hueco entre dos de sus
           // frases: el candidato quiere hablar.
           if (sonando || respondiendo) interrumpido = true;
@@ -779,6 +834,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
           if (miEpoca !== epoca) return;
           enSegmento = false;
           hablaConfirmada = false;
+          enEspera = [];
           aplicarNormalSiPendiente();
           alTerminarSegmento(muestras);
           resolverEsperasSegmento('voz');
@@ -787,6 +843,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
           if (miEpoca !== epoca) return;
           enSegmento = false;
           hablaConfirmada = false;
+          enEspera = [];   // no era voz: nunca salio al texto en vivo
           aplicarNormalSiPendiente();
           programarEnvio();   // era ruido: el envio pendiente vuelve a correr
           resolverEsperasSegmento('ruido');
@@ -839,6 +896,7 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
       segmentos = [];
       pendientes = [];
       setAviso('voz-descartada');
+      avisarDescarteSiNoQuedaVoz();
     }
   }
 
@@ -862,6 +920,9 @@ function crearMotor({ propsRef, setEstado, setError, setAviso }) {
  * @param {() => void} [opciones.onFinalizada] tras la despedida, con el microfono ya apagado
  * @param {(ocupado: boolean) => void} [opciones.onOcupadoChange] true mientras hay peticiones en vuelo o suena la despedida
  * @param {boolean} [opciones.bloqueado] retiene los turnos, por ejemplo mientras se envia texto
+ * @param {(tramo: Float32Array) => void} [opciones.onAudioEnVivo] cada tramo de voz ya confirmada, para el texto en vivo
+ * @param {() => void} [opciones.onFinDeTurno] el turno se cerro y va a transcribirse: lo que siga es otro turno
+ * @param {() => void} [opciones.onDescarteDeVoz] lo dicho desde el ultimo corte se descarto y no se enviara
  * @param {number} [opciones.silencioMs] silencio que cierra cada segmento del detector
  * @param {number} [opciones.pausaFinTurnoMs] espera extra antes de dar el turno por terminado
  * @param {number} [opciones.margenSeguridadMs] margen para no colgarse si el audio no termina

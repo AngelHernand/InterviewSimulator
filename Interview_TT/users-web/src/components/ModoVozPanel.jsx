@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Loader2, Volume2, AlertCircle } from 'lucide-react';
 import vozService from '../services/vozService';
 import interviewService from '../services/interviewService';
 import useConversacionVoz from '../hooks/useConversacionVoz';
 import { servidorRechazoMensaje } from '../services/errores';
 import { partirEnFrases } from '../services/frases';
+import { crearTranscripcionEnVivo } from '../services/transcripcionEnVivo';
 
 // WAV PCM de 16 kHz, mono, 16 bits.
 const BYTES_POR_SEGUNDO = 32000;
+
+const SIN_TEXTO_EN_VIVO = { vivo: '', congelado: '' };
 
 const nuevoIdLocal = () =>
   globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -22,7 +25,8 @@ const nuevoIdLocal = () =>
  * dice en voz alta el saludo; al reanudar, repite la pregunta que quedó pendiente.
  *
  * El panel no guarda el historial: lo entrega al padre por onTurno, que lo muestra
- * como transcripción de la conversación.
+ * como transcripción de la conversación. Mientras el candidato habla, onTextoEnVivo
+ * entrega además la vista previa de lo que va diciendo (ver transcripcionEnVivo.js).
  */
 export default function ModoVozPanel({
   sessionId,
@@ -41,6 +45,7 @@ export default function ModoVozPanel({
   onRetirarMensaje,
   onResincronizar,
   onFinalizada,
+  onTextoEnVivo,
 }) {
   const [ultimaCadencia, setUltimaCadencia] = useState(null);
   // Mientras transcribe se muestra cuánto audio llegó y cuánto lleva: sin eso, un
@@ -54,6 +59,35 @@ export default function ModoVozPanel({
   // una entrevistadora.
   const quien = entrevistadorNombre || 'La entrevistadora';
   const quienEnFrase = entrevistadorNombre || 'la entrevistadora';
+
+  // ── Texto en vivo ─────────────────────────────────────────────────────────
+  // La conexión existe solo mientras la entrevista está activa. El texto se entrega
+  // al padre sin pasar por un estado de este panel: si pasara por un efecto, habría
+  // un instante con la burbuja definitiva y la vista previa a la vez.
+  const conexionRef = useRef(null);
+  const onTextoEnVivoRef = useRef(onTextoEnVivo);
+  useEffect(() => {
+    onTextoEnVivoRef.current = onTextoEnVivo;
+  });
+
+  useEffect(() => {
+    if (!activo) return undefined;
+    const conexion = crearTranscripcionEnVivo({
+      obtenerTicket: () => vozService.ticketEnVivo(),
+      onTexto: (textos) => onTextoEnVivoRef.current?.(textos),
+    });
+    conexionRef.current = conexion;
+    conexion.preparar();
+    return () => {
+      conexion.cerrar();
+      if (conexionRef.current === conexion) conexionRef.current = null;
+      onTextoEnVivoRef.current?.(SIN_TEXTO_EN_VIVO);
+    };
+  }, [activo]);
+
+  const alAudioEnVivo = useCallback((tramo) => conexionRef.current?.enviar(tramo), []);
+  const alFinDeTurno = useCallback(() => conexionRef.current?.cortarTurno(), []);
+  const alDescarteDeVoz = useCallback(() => conexionRef.current?.descartar(), []);
 
   // Cada frase de lo que dice el entrevistador, con la función que pide su audio.
   // El motor las pide y las dice una por una.
@@ -74,7 +108,14 @@ export default function ModoVozPanel({
 
     // 1) audio del candidato -> texto
     onFase('transcribiendo');
-    const t = await vozService.transcribir(blob, sessionId, { signal });
+    let t;
+    try {
+      t = await vozService.transcribir(blob, sessionId, { signal });
+    } finally {
+      // La transcripción definitiva reemplaza a la vista previa del turno; si falló o
+      // vino vacía, la vista previa tampoco se queda.
+      conexionRef.current?.soltarCongelado();
+    }
     if (!t?.success) throw new Error(t?.message || 'No se pudo transcribir el audio.');
 
     const texto = (t.data?.texto || '').trim();
@@ -138,6 +179,9 @@ export default function ModoVozPanel({
     bloqueado,
     onOcupadoChange,
     onFinalizada: alFinalizar,
+    onAudioEnVivo: alAudioEnVivo,
+    onFinDeTurno: alFinDeTurno,
+    onDescarteDeVoz: alDescarteDeVoz,
   });
 
   const comenzar = async () => {

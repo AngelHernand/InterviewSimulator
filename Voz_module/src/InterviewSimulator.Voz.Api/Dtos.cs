@@ -1,5 +1,11 @@
 namespace InterviewSimulator.Voz.Api;
 
+/// <summary>Ticket de un solo uso para abrir el WebSocket de transcripción en vivo.</summary>
+public record TicketEnVivoResponse
+{
+    public string Ticket { get; init; } = string.Empty;
+}
+
 /// <summary>Petición de síntesis. El sid viene de la sesión: aquí no se elige.</summary>
 public record SintetizarRequest
 {

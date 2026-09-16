@@ -42,6 +42,39 @@ public class OpcionesReconocimiento
 }
 
 /// <summary>
+/// Configuración del reconocimiento en vivo (sección "Voz:EnVivo").
+/// </summary>
+public class OpcionesEnVivo
+{
+    public const string Seccion = "Voz:EnVivo";
+
+    public bool Habilitado { get; set; } = true;
+
+    /// <summary>Carpeta con encoder, decoder, joiner y tokens.txt del modelo streaming.</summary>
+    public string DirectorioModelo { get; set; } = "modelos/nemotron";
+
+    /// <summary>
+    /// Locale de Nemotron 3.5. Para español lista es-US y es-ES; es-US es el más
+    /// cercano al español de México.
+    /// </summary>
+    public string Idioma { get; set; } = "es-US";
+
+    public int Hilos { get; set; } = 2;
+
+    /// <summary>
+    /// Conexiones en vivo abiertas a la vez. Todas comparten un solo cerrojo de
+    /// decodificación: sin tope, un cliente abriendo muchas frenaría a los demás.
+    /// </summary>
+    public int MaximoSesiones { get; set; } = 4;
+
+    /// <summary>
+    /// Sin audio durante este tiempo se suelta la conexión; el navegador vuelve a
+    /// conectar cuando el candidato habla otra vez.
+    /// </summary>
+    public int SegundosSinAudio { get; set; } = 120;
+}
+
+/// <summary>
 /// Configuración del sintetizador (sección "Voz:Sintesis").
 /// </summary>
 public class OpcionesSintesis

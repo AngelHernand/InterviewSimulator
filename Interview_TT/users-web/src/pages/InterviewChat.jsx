@@ -23,6 +23,8 @@ const vozPorOmision = (genero) => (genero === 'Masculino' ? 5 : 0);
 const ESPERA_ENTRE_LECTURAS_MS = 2000;
 const LECTURAS_MAXIMAS = 45;
 
+const SIN_TEXTO_EN_VIVO = { vivo: '', congelado: '' };
+
 /**
  * La entrevista es solo por voz: no hay cuadro de texto. Los mensajes en pantalla
  * son la transcripción de lo que se dijo.
@@ -31,6 +33,9 @@ export default function InterviewChat() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
+  // Si el candidato subió a releer la conversación, el texto en vivo no lo baja de
+  // golpe cada medio segundo.
+  const seguirAbajoRef = useRef(true);
 
   const [messages, setMessages] = useState([]);
   const [ending, setEnding] = useState(false);
@@ -44,6 +49,9 @@ export default function InterviewChat() {
   const [vozOcupada, setVozOcupada] = useState(false);
   // Al reanudar, esperando la respuesta a un mensaje que el servidor aún procesa.
   const [esperandoRespuesta, setEsperandoRespuesta] = useState(false);
+  // Vista previa de lo que el candidato dice: lo que dice ahora (vivo) y lo del turno
+  // que ya se envió mientras llega su transcripción definitiva (congelado).
+  const [textoEnVivo, setTextoEnVivo] = useState(SIN_TEXTO_EN_VIVO);
 
   const mensajesRef = useRef(messages);
   const montadoRef = useRef(true);
@@ -166,10 +174,18 @@ export default function InterviewChat() {
     return () => clearInterval(interval);
   }, [sessionInfo]);
 
-  // Auto-scroll
+  // Auto-scroll: con cada mensaje siempre; con el texto en vivo solo si ya estaba abajo.
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+  useEffect(() => {
+    if (seguirAbajoRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [textoEnVivo]);
+
+  const alDesplazar = (e) => {
+    const caja = e.currentTarget;
+    seguirAbajoRef.current = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 120;
+  };
 
   const formatTime = (seconds) => {
     const m = Math.floor(seconds / 60);
@@ -256,7 +272,7 @@ export default function InterviewChat() {
       <div className="shrink-0 h-0.5 bg-neutral-100" />
 
       {/* Transcripción */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4" onScroll={alDesplazar}>
         {messages.map((msg, idx) => (
           <div
             key={idx}
@@ -288,6 +304,23 @@ export default function InterviewChat() {
           </div>
         ))}
 
+        {/* Lo que el candidato va diciendo. No es la transcripción que se guarda: esa
+            llega al terminar el turno y reemplaza a esta vista previa. */}
+        {[
+          { clave: 'congelado', texto: textoEnVivo.congelado, etiqueta: 'Procesando...' },
+          { clave: 'vivo', texto: textoEnVivo.vivo, etiqueta: 'Hablando...' },
+        ].filter((b) => b.texto).map((b) => (
+          <div key={`en-vivo-${b.clave}`} data-testid={`texto-en-vivo-${b.clave}`} className="flex gap-3 flex-row-reverse">
+            <div className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-accent-100 opacity-60">
+              <User size={14} className="text-accent-600" />
+            </div>
+            <div className="max-w-[75%] rounded-xl px-4 py-3 border border-dashed border-accent-200 bg-white">
+              <p className="text-sm text-neutral-500 whitespace-pre-wrap">{b.texto}</p>
+              <p className="text-[10px] text-neutral-400 mt-1.5">{b.etiqueta}</p>
+            </div>
+          </div>
+        ))}
+
         <div ref={messagesEndRef} />
       </div>
 
@@ -311,6 +344,7 @@ export default function InterviewChat() {
             onRetirarMensaje={retirarMensaje}
             onResincronizar={resincronizar}
             onFinalizada={() => handleEnd({ desdeVoz: true })}
+            onTextoEnVivo={setTextoEnVivo}
           />
         </div>
       )}

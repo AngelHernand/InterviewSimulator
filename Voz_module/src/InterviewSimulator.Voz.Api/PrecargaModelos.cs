@@ -11,11 +11,12 @@ namespace InterviewSimulator.Voz.Api;
 public sealed class PrecargaModelos(
     IReconocedorVoz reconocedor,
     ISintetizadorVoz sintetizador,
+    ITranscriptorEnVivo enVivo,
     ILogger<PrecargaModelos> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        foreach (var motor in new object[] { sintetizador, reconocedor })
+        foreach (var motor in new object[] { sintetizador, reconocedor, enVivo })
         {
             if (motor is not IPrecargable precargable) continue;
 

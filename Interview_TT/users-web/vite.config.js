@@ -16,7 +16,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:5240',
-        changeOrigin: true
+        changeOrigin: true,
+        // La transcripcion en vivo usa WebSocket (/api/voz/vivo)
+        ws: true
       }
     }
   }

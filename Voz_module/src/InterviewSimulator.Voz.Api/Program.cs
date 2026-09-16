@@ -5,7 +5,9 @@ using InterviewSimulator.Voz.Core.Modelos;
 using InterviewSimulator.Voz.Engines;
 using MassTransit;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using SharedContracts.Events;
+using System.Net.WebSockets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +16,8 @@ builder.Services.Configure<OpcionesReconocimiento>(
     builder.Configuration.GetSection(OpcionesReconocimiento.Seccion));
 builder.Services.Configure<OpcionesSintesis>(
     builder.Configuration.GetSection(OpcionesSintesis.Seccion));
+builder.Services.Configure<OpcionesEnVivo>(
+    builder.Configuration.GetSection(OpcionesEnVivo.Seccion));
 
 // ── Motores ─────────────────────────────────────────────────────────────
 // Singleton: cargar los modelos cuesta segundos y varios cientos de megabytes.
@@ -21,6 +25,10 @@ builder.Services.Configure<OpcionesSintesis>(
 // simultáneas no terminan antes, solo se reparten la misma CPU.
 builder.Services.AddSingleton<IReconocedorVoz, ReconocedorVozWhisper>();
 builder.Services.AddSingleton<ISintetizadorVoz, SintetizadorVozSupertonic>();
+builder.Services.AddSingleton<ITranscriptorEnVivo, TranscriptorEnVivoNemotron>();
+builder.Services.AddSingleton<EmisorTicketsEnVivo>();
+builder.Services.AddSingleton(sp =>
+    new LimiteSesionesEnVivo(sp.GetRequiredService<IOptions<OpcionesEnVivo>>().Value.MaximoSesiones));
 builder.Services.AddSingleton<ICatalogoVoces>(_ => new CatalogoVocesSupertonic());
 
 if (builder.Configuration.GetValue("Voz:PrecargarAlIniciar", true))
@@ -71,6 +79,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+// El servidor manda un ping cada 20 s: sin tráfico, nginx cierra la conexión a los 300 s.
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
@@ -169,6 +180,127 @@ app.MapPost("/api/voz/transcribir", async (
 })
 .DisableAntiforgery()
 .WithName("Transcribir");
+
+// Transcripción en vivo. El navegador pide un ticket con su JWT (esta ruta pasa por la
+// autorización del gateway) y lo gasta al abrir el WebSocket, que no puede llevar la
+// cabecera Authorization. Si el modelo no está instalado, la entrevista sigue igual,
+// solo sin el texto en vivo.
+app.MapPost("/api/voz/vivo/ticket", (ITranscriptorEnVivo enVivo, EmisorTicketsEnVivo tickets) =>
+    enVivo.Disponible
+        ? Results.Ok(RespuestaVoz<TicketEnVivoResponse>.Ok(new TicketEnVivoResponse { Ticket = tickets.Emitir() }))
+        : Results.BadRequest(RespuestaVoz<TicketEnVivoResponse>.Fail("La transcripción en vivo no está disponible.")))
+.WithName("TicketEnVivo");
+
+app.Map("/api/voz/vivo", async (
+    HttpContext http,
+    ITranscriptorEnVivo enVivo,
+    EmisorTicketsEnVivo tickets,
+    LimiteSesionesEnVivo limite,
+    IOptions<OpcionesEnVivo> opciones,
+    ILoggerFactory logs) =>
+{
+    if (!http.WebSockets.IsWebSocketRequest)
+        return Results.BadRequest(RespuestaVoz<object>.Fail("Se esperaba una conexión WebSocket."));
+    if (!enVivo.Disponible)
+        return Results.BadRequest(RespuestaVoz<object>.Fail("La transcripción en vivo no está disponible."));
+    if (!tickets.Canjear(http.Request.Query["ticket"]))
+        return Results.Unauthorized();
+    if (!limite.IntentarEntrar())
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+    var log = logs.CreateLogger("TranscripcionEnVivo");
+    try
+    {
+        // La sesión se crea ANTES de aceptar: si el modelo no carga, el navegador recibe
+        // un 503 en vez de una conexión que se cae nada más abrirse.
+        ISesionEnVivo sesion;
+        try
+        {
+            sesion = enVivo.CrearSesion();
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "No se pudo crear la sesión en vivo");
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        using (sesion)
+        {
+            using var socket = await http.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                var sinAudio = TimeSpan.FromSeconds(Math.Max(5, opciones.Value.SegundosSinAudio));
+                await ConexionEnVivo.AtenderAsync(socket, sesion, sinAudio, http.RequestAborted);
+            }
+            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
+            {
+                // El navegador cerró sin despedirse (pausa, recarga): no es un error.
+                log.LogDebug(ex, "Conexión en vivo cerrada por el cliente");
+            }
+        }
+        return Results.Empty;
+    }
+    finally
+    {
+        limite.Salir();
+    }
+})
+.WithName("TranscripcionEnVivo");
+
+// Diagnóstico, solo en desarrollo: simula una transcripción en vivo alimentando el
+// WAV en tramos, como llegaría desde el navegador, y mide cuánto tarda cada tramo.
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/voz/vivo/medir", (
+        IFormFile audio,
+        ITranscriptorEnVivo enVivo,
+        [FromQuery] int? tramoMs,
+        [FromQuery] string? idioma) =>
+    {
+        if (!enVivo.Disponible)
+            return Results.BadRequest(RespuestaVoz<object>.Fail("La transcripción en vivo no está disponible."));
+
+        using var flujo = audio.OpenReadStream();
+        var muestras = ReconocedorVozWhisper.LeerMuestras16kMono(flujo);
+        if (muestras.Length == 0 || muestras.Length > 16000 * 600)
+            return Results.BadRequest(RespuestaVoz<object>.Fail("El audio debe durar entre 0 y 10 minutos."));
+        var porTramo = Math.Clamp(tramoMs ?? 96, 20, 2000) * 16;
+
+        var carga = System.Diagnostics.Stopwatch.StartNew();
+        using var sesion = enVivo.CrearSesion(idioma);
+        carga.Stop();
+
+        var tiempos = new List<double>();
+        double? primerTexto = null;
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < muestras.Length; i += porTramo)
+        {
+            var tramo = muestras.AsSpan(i, Math.Min(porTramo, muestras.Length - i)).ToArray();
+            var reloj = System.Diagnostics.Stopwatch.StartNew();
+            var parcial = sesion.Agregar(tramo);
+            tiempos.Add(reloj.Elapsed.TotalMilliseconds);
+            if (primerTexto is null && !string.IsNullOrWhiteSpace(parcial))
+                primerTexto = (i + tramo.Length) / 16000.0;
+        }
+        var final = sesion.Terminar();
+        total.Stop();
+
+        var segundosAudio = muestras.Length / 16000.0;
+        return Results.Ok(new
+        {
+            segundosAudio,
+            msTotal = total.ElapsedMilliseconds,
+            factorTiempoReal = segundosAudio * 1000 / Math.Max(1, total.ElapsedMilliseconds),
+            msCrearSesion = carga.ElapsedMilliseconds,
+            tramos = tiempos.Count,
+            msTramoPromedio = tiempos.Average(),
+            msTramoMaximo = tiempos.Max(),
+            segundosDeAudioHastaPrimerTexto = primerTexto,
+            texto = final
+        });
+    })
+    .DisableAntiforgery();
+}
 
 // Entrevistador -> audio. Devuelve el WAV directo para que el navegador lo
 // reproduzca sin pasos intermedios.

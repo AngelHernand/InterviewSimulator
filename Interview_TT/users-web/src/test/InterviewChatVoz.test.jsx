@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
@@ -33,6 +33,7 @@ const servicios = vi.hoisted(() => ({
   endInterview: vi.fn(),
   transcribir: vi.fn(),
   sintetizar: vi.fn(),
+  ticketEnVivo: vi.fn(),
 }));
 
 vi.mock('../services/interviewService', () => ({
@@ -47,6 +48,7 @@ vi.mock('../services/vozService', () => ({
   default: {
     transcribir: servicios.transcribir,
     sintetizar: servicios.sintetizar,
+    ticketEnVivo: servicios.ticketEnVivo,
   },
 }));
 
@@ -483,5 +485,132 @@ describe('InterviewChat: fin de la entrevista', () => {
 
     await waitFor(() => expect(microfono.pista.stop).toHaveBeenCalled(), ESPERA);
     expect(servicios.endInterview).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('InterviewChat: texto en vivo', () => {
+  let sockets;
+
+  class SocketFalso {
+    static OPEN = 1;
+
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      this.enviados = [];
+      sockets.push(this);
+    }
+
+    send(datos) { this.enviados.push(datos); }
+
+    close() { this.readyState = 3; }
+  }
+
+  const recibir = (socket, mensaje) => act(async () => { socket.onmessage({ data: JSON.stringify(mensaje) }); });
+
+  beforeEach(() => {
+    sockets = [];
+    vi.stubGlobal('WebSocket', SocketFalso);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('muestra lo que dice mientras habla, lo congela al terminar y lo reemplaza la transcripción', async () => {
+    servicios.ticketEnVivo.mockResolvedValue('tk');
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+    const transcripcion = diferido();
+    servicios.transcribir.mockReturnValue(transcripcion.promesa);
+    servicios.sendMessage.mockResolvedValue({
+      success: true,
+      data: { rol: 'entrevistador', contenido: '¿Y qué fue lo más difícil?', timestamp: ahora() },
+    });
+
+    await montar();
+    await waitFor(() => expect(sockets).toHaveLength(1), ESPERA);   // se conecta antes de que hable
+    const socket = sockets[0];
+    expect(socket.url).toMatch(/\/api\/voz\/vivo\?ticket=tk$/);
+    await act(async () => {
+      socket.readyState = SocketFalso.OPEN;
+      socket.onopen();
+    });
+
+    await act(async () => {
+      vad.opciones.onFrameProcessed({}, new Float32Array(1536));
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();
+    });
+    expect(socket.enviados.length).toBeGreaterThan(0);
+
+    await recibir(socket, { tipo: 'parcial', texto: 'Trabajé con  React' });
+    expect(screen.getByTestId('texto-en-vivo-vivo')).toHaveTextContent('Trabajé con React');
+    expect(screen.getByTestId('texto-en-vivo-vivo')).toHaveTextContent('Hablando...');
+
+    // Termina de hablar: tras la pausa de fin de turno se transcribe y el texto se congela
+    await hablar();
+    await waitFor(() => expect(servicios.transcribir).toHaveBeenCalled(), ESPERA);
+    expect(screen.getByTestId('texto-en-vivo-congelado')).toHaveTextContent('Trabajé con React');
+    expect(screen.getByTestId('texto-en-vivo-congelado')).toHaveTextContent('Procesando...');
+    expect(screen.queryByTestId('texto-en-vivo-vivo')).not.toBeInTheDocument();
+    expect(socket.enviados.filter((d) => typeof d === 'string')).toEqual(['{"tipo":"reiniciar"}']);
+
+    // Las últimas palabras que el servidor soltó al reiniciar completan el congelado
+    await recibir(socket, { tipo: 'parcial', texto: 'Trabajé con React y Node' });
+    expect(screen.getByTestId('texto-en-vivo-congelado')).toHaveTextContent('Trabajé con React y Node');
+
+    await act(async () => {
+      transcripcion.resolver({ success: true, data: { texto: 'Trabajé con React y Node.', cadencia: null } });
+    });
+    await waitFor(() => expect(screen.getByText('Trabajé con React y Node.')).toBeInTheDocument(), ESPERA);
+    expect(screen.queryByTestId('texto-en-vivo-congelado')).not.toBeInTheDocument();
+
+    // Pausar cierra la conexión
+    await waitFor(() => expect(screen.getByText(/Te escucho/)).toBeInTheDocument(), ESPERA);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pausar entrevista/ })); });
+    expect(socket.readyState).toBe(3);
+  });
+
+  it('si la transcripción definitiva falla, la vista previa no se queda en "Procesando..."', async () => {
+    servicios.ticketEnVivo.mockResolvedValue('tk');
+    servicios.transcribir.mockRejectedValue(new Error('se cayó la red'));
+
+    await montar();
+    await waitFor(() => expect(sockets).toHaveLength(1), ESPERA);
+    const socket = sockets[0];
+    await act(async () => {
+      socket.readyState = SocketFalso.OPEN;
+      socket.onopen();
+    });
+    await act(async () => {
+      vad.opciones.onFrameProcessed({}, new Float32Array(1536));
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();
+    });
+    await recibir(socket, { tipo: 'parcial', texto: 'Trabajé con React' });
+    await hablar();
+
+    await waitFor(() => expect(screen.getByText('se cayó la red')).toBeInTheDocument(), ESPERA);
+    expect(screen.queryByTestId('texto-en-vivo-congelado')).not.toBeInTheDocument();
+    expect(servicios.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('si la transcripción en vivo no está disponible, la entrevista sigue igual', async () => {
+    servicios.ticketEnVivo.mockRejectedValue(Object.assign(new Error('no'), { response: { status: 400 } }));
+    servicios.transcribir.mockResolvedValue({ success: true, data: { texto: 'Hola.', cadencia: null } });
+    servicios.sendMessage.mockResolvedValue({ success: true, data: { rol: 'entrevistador', contenido: 'Hola, cuéntame.', timestamp: ahora() } });
+    servicios.sintetizar.mockResolvedValue(new ArrayBuffer(8));
+
+    await montar();
+    await act(async () => {
+      vad.opciones.onFrameProcessed({}, new Float32Array(1536));
+      vad.opciones.onSpeechStart();
+      vad.opciones.onSpeechRealStart();
+    });
+    await hablar();
+
+    await waitFor(() => expect(screen.getByText('Hola, cuéntame.')).toBeInTheDocument(), ESPERA);
+    expect(sockets).toHaveLength(0);
+    expect(screen.queryByTestId(/texto-en-vivo/)).not.toBeInTheDocument();
   });
 });
